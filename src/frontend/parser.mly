@@ -271,7 +271,7 @@
 %token<Range.t * Types.input_position * string> POSITIONED_STRING
 %token<Range.t * string> HERE
 
-%token<Range.t> SPACE BREAK
+%token<Range.t> SPACE BREAK NO_BREAK_SPACE
 %token<Range.t * string> MATHCHARS
 %token<Range.t * int> PRIMES
 %token<Range.t> SUBSCRIPT SUPERSCRIPT
@@ -1272,9 +1272,10 @@ inline_elem_text:
       }
 ;
 inline_char:
-  | char=CHAR { char }
-  | rng=SPACE { (rng, " ") }
-  | rng=BREAK { (rng, "\n") }
+  | char=CHAR          { char }
+  | rng=SPACE          { (rng, " ") }
+  | rng=BREAK          { (rng, "\n") }
+  | rng=NO_BREAK_SPACE { (rng, "\u{00A0}") (* U+00A0: No-Break Space *) }
 ;
 block:
   | belems=list(block_elem)

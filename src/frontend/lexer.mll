@@ -132,7 +132,7 @@ let lower = (small (digit | latin | "-")*)
 let upper = (capital (digit | latin | "-")*)
 let symbol = ( [' '-'@'] | ['['-'`'] | ['{'-'~'] )
 let opsymbol = ( '+' | '-' | '*' | '/' | '^' | '&' | '|' | '!' | ':' | '=' | '<' | '>' | '~' | '\'' | '.' | '?' )
-let str = [^ ' ' '\t' '\n' '\r' '@' '`' '\\' '{' '}' '<' '>' '%' '|' '*' '$' '#' ';']
+let str = [^ ' ' '\t' '\n' '\r' '~' '@' '`' '\\' '{' '}' '<' '>' '%' '|' '*' '$' '#']
 let mathsymboltop = ('+' | '-' | '*' | '/' | ':' | '=' | '<' | '>' | '~' | '.' | ',' | '`')
 let mathsymbol = (mathsymboltop | '?')
 let mathascii = (small | capital | digit)
@@ -542,6 +542,11 @@ and lex_inline stack = parse
       {
         let tok = String.sub (Lexing.lexeme lexbuf) 1 1 in
         CHAR(get_pos lexbuf, tok)
+      }
+  | "~"
+      {
+        let pos = get_pos lexbuf in
+        NO_BREAK_SPACE(pos)
       }
   | "${"
       {
