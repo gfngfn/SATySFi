@@ -1,9 +1,6 @@
-% -*- coding: utf-8 -*-
-@import: head
-@import: ../lib-satysfi/dist/packages/color
-
-let open Pervasives in
-let open Head in
+use package open Stdlib
+use package open Stdlib.Logo
+use open Head of `head`
 
 let inline ctx \do-fill wid f =
   let ib = use-image-by-width (load-image `images/peppers-rgb.jpg`) wid in

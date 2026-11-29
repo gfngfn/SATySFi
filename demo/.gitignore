@@ -1,0 +1,3 @@
+*.saphe.lock.yaml
+!*.saphe.lock.yaml.expected
+*.satysfi-deps.yaml

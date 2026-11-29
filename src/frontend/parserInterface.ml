@@ -1,14 +1,12 @@
 
-exception Error of Range.t
-
 module I = Parser.MenhirInterpreter
 
-open Lexing
+open MyUtil
 open Types
 
 
-let k_success (utmain : header_element list * untyped_source_file) =
-  utmain
+let k_success (utsrc : untyped_source_file) =
+  utsrc
 
 
 let k_fail chkpt =
@@ -18,14 +16,30 @@ let k_fail chkpt =
       let cnumS = lposS.Lexing.pos_cnum - lposS.Lexing.pos_bol in
       let cnumE = lposE.Lexing.pos_cnum - lposE.Lexing.pos_bol in
       let rng = Range.make lposS.Lexing.pos_fname lposS.Lexing.pos_lnum cnumS cnumE in
-      raise (Error(rng))
+      raise (ParseError(CannotProgressParsing(rng)))
 
   | _ ->
       assert false
 
 
-let process fname lexbuf =
+let process_common (abspath : abs_path) (lexbuf : Lexing.lexbuf) =
+  let open ResultMonad in
+  let abspathstr = AbsPath.to_string abspath in
   let stack = Lexer.reset_to_program () in
-  let () = lexbuf.lex_curr_p <- { lexbuf.lex_curr_p with pos_fname = fname } in
+  lexbuf.Lexing.lex_curr_p <- { lexbuf.Lexing.lex_curr_p with pos_fname = abspathstr };
   let supplier = I.lexer_lexbuf_to_supplier (Lexer.cut_token stack) lexbuf in
-  I.loop_handle k_success k_fail supplier (Parser.Incremental.main lexbuf.Lexing.lex_curr_p)
+  try
+    return @@ I.loop_handle k_success k_fail supplier (Parser.Incremental.main lexbuf.Lexing.lex_curr_p)
+  with
+  | ParseError(e) ->
+      err e
+
+
+let process_file (abspath : abs_path) =
+  AbsPathIo.open_in abspath (fun inc ->
+    process_common abspath (Lexing.from_channel inc)
+  )
+
+
+let process_text (abspath : abs_path) (s : string) =
+  process_common abspath (Lexing.from_string s)

@@ -1,10 +1,8 @@
-@require: stdjareport
-@require: itemize
-
-let open Pervasives in
-let open Math in
-let open Itemize in
-let open StdJaReport in
+use package open Stdlib
+use package open Stdlib.Logo
+use package open Math
+use package open Itemize
+use package open StdJaReport
 
 let block ctx +test-math-style name style =
   let it = embed-string name in

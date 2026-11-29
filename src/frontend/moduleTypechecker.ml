@@ -2,7 +2,6 @@
 open SyntaxBase
 open Types
 open StaticEnv
-open MyUtil
 open TypeError
 open TypecheckUtil
 
@@ -11,7 +10,7 @@ module SynonymNameMap = Map.Make(String)
 
 module SynonymVertexHashSet = Hashtbl.Make(SynonymDependencyGraph.Vertex)
 
-module SynonymVertexSet = Set.Make(SynonymDependencyGraph.Vertex)
+module SynonymVertexSet = SynonymDependencyGraph.VertexSet
 
 
 let unify_quantifier (quant1 : quantifier) (quant2 : quantifier) : quantifier =
@@ -24,47 +23,6 @@ let abstraction (evid : EvalVarID.t) (ast : abstract_tree) : abstract_tree =
 
 let abstraction_list (evids : EvalVarID.t list) (ast : abstract_tree) : abstract_tree =
   List.fold_right abstraction evids ast
-
-
-let decode_manual_row_base_kind (mnrbkd : manual_row_base_kind) : row_base_kind ok =
-  let open ResultMonad in
-  mnrbkd |> foldM (fun labset (rng, label) ->
-    if labset |> LabelSet.mem label then
-      err (LabelUsedMoreThanOnce(rng, label))
-    else
-      return (labset |> LabelSet.add label)
-  ) LabelSet.empty
-
-
-let add_type_parameters (lev : Level.t) (tyvars : (type_variable_name ranged) list) (typarammap : type_parameter_map) : (type_parameter_map * BoundID.t list) ok =
-  let open ResultMonad in
-  let* (typarammap, bidacc) =
-    tyvars |> foldM (fun (typarammap, bidacc) (rng, tyvarnm) ->
-      if typarammap |> TypeParameterMap.mem tyvarnm then
-        err (TypeParameterBoundMoreThanOnce(rng, tyvarnm))
-      else
-        let mbbid = MustBeBoundID.fresh lev in
-        let bid = MustBeBoundID.to_bound_id mbbid in
-        return (typarammap |> TypeParameterMap.add tyvarnm mbbid, Alist.extend bidacc bid)
-    ) (typarammap, Alist.empty)
-  in
-  return (typarammap, Alist.to_list bidacc)
-
-
-let add_row_parameters (lev : Level.t) (rowvars : (row_variable_name ranged * manual_row_base_kind) list) (rowparammap : row_parameter_map) : (row_parameter_map * BoundRowID.t list) ok =
-  let open ResultMonad in
-  let* (rowparammap, bridacc) =
-    rowvars |> foldM (fun (rowparammap, bridacc) ((rng, rowvarnm), mnbrkd) ->
-      if rowparammap |> RowParameterMap.mem rowvarnm then
-        err (LabelUsedMoreThanOnce(rng, rowvarnm))
-      else
-        decode_manual_row_base_kind mnbrkd >>= fun labset ->
-        let mbbrid = MustBeBoundRowID.fresh lev labset in
-        let brid = MustBeBoundRowID.to_bound_id mbbrid in
-        return (rowparammap |> RowParameterMap.add rowvarnm mbbrid, Alist.extend bridacc brid)
-    ) (rowparammap, Alist.empty)
-  in
-  return (rowparammap, Alist.to_list bridacc)
 
 
 let make_constructor_branch_map (pre : pre) (tyenv : Typeenv.t) (utctorbrs : constructor_branch list) : constructor_branch_map ok =
@@ -116,6 +74,38 @@ let add_constructor_definitions (ctordefs : variant_definition list) (ssig : Str
   ) ssig
 
 
+let rec update_subsignature (modnms : module_name list) (updater : signature -> signature) (modsig : signature) : signature =
+  match modnms with
+  | [] ->
+      updater modsig
+
+  | modnm0 :: proj ->
+      begin
+        match modsig with
+        | ConcFunctor(_) ->
+            assert false
+
+        | ConcStructure(ssig) ->
+            let ssig =
+              ssig |> StructSig.map
+                ~v:(fun _x ventry -> ventry)
+                ~a:(fun _csnm macentry -> macentry)
+                ~c:(fun _ctornm centry -> centry)
+                ~f:(fun _tynm pty -> pty)
+                ~t:(fun _tynm tentry -> tentry)
+                ~m:(fun modnm mentry ->
+                  if String.equal modnm modnm0 then
+                    let modsig = mentry.mod_signature |> update_subsignature proj updater in
+                    { mod_signature = modsig }
+                  else
+                    mentry
+                )
+                ~s:(fun _signm sentry -> sentry)
+            in
+            ConcStructure(ssig)
+      end
+
+
 let add_macro_parameters_to_type_environment (tyenv : Typeenv.t) (pre : pre) (macparams : untyped_macro_parameter list) : Typeenv.t * EvalVarID.t list * mono_macro_parameter_type list =
   let (tyenv, evidacc, macparamtyacc) =
     macparams |> List.fold_left (fun (tyenv, evidacc, macptyacc) macparam ->
@@ -129,7 +119,8 @@ let add_macro_parameters_to_type_environment (tyenv : Typeenv.t) (pre : pre) (ma
       let (ptybody, beta) =
         let tvid = fresh_free_id pre.quantifiability (Level.succ pre.level) in
         let tvuref = ref (MonoFree(tvid)) in
-        ((rng, TypeVariable(PolyFree(tvuref))), (rng, TypeVariable(Updatable(tvuref))))
+        let tv = Updatable(tvuref) in
+        ((rng, TypeVariable(PolyFree(tv))), (rng, TypeVariable(tv)))
       in
       let (pty, macparamty) =
       match macparam with
@@ -203,10 +194,11 @@ let get_dependency_on_synonym_types (known_syns : SynonymDependencyGraph.Vertex.
   ) hashset SynonymVertexSet.empty
 
 
-let bind_types (tyenv : Typeenv.t) (tybinds : untyped_type_binding list) : ((type_name * type_entry) list * (constructor_name * TypeID.t * BoundID.t list * constructor_branch_map) list) ok =
+let bind_types (config : typecheck_config) (tyenv : Typeenv.t) (tybinds : untyped_type_binding list) : ((type_name * type_entry) list * (constructor_name * TypeID.t * BoundID.t list * constructor_branch_map) list) ok =
   let open ResultMonad in
   let pre =
     {
+      config          = config;
       stage           = Stage0;
       type_parameters = TypeParameterMap.empty;
       row_parameters  = RowParameterMap.empty;
@@ -379,7 +371,7 @@ let coerce_signature (rng : Range.t) (modsig1 : signature) (absmodsig2 : signatu
   return (quant2, copy_contents modsig1 modsig2)
 
 
-let rec typecheck_signature (tyenv : Typeenv.t) (utsig : untyped_signature) : (signature abstracted) ok =
+let rec typecheck_signature (config : typecheck_config) (tyenv : Typeenv.t) (utsig : untyped_signature) : (signature abstracted) ok =
   let open ResultMonad in
   let (rng, utsigmain) = utsig in
   match utsigmain with
@@ -407,15 +399,15 @@ let rec typecheck_signature (tyenv : Typeenv.t) (utsig : untyped_signature) : (s
       end
 
   | UTSigDecls(utdecls) ->
-      let* (quant, ssig) = typecheck_declaration_list tyenv utdecls in
+      let* (quant, ssig) = typecheck_declaration_list config tyenv utdecls in
       return (quant, ConcStructure(ssig))
 
   | UTSigFunctor((_, modnm), utsig1, utsig2) ->
-      let* (quant1, modsig1) = typecheck_signature tyenv utsig1 in
+      let* (quant1, modsig1) = typecheck_signature config tyenv utsig1 in
       let* absmodsig2 =
         let mentry = { mod_signature = modsig1; } in
         let tyenv = tyenv |> Typeenv.add_module modnm mentry in
-        typecheck_signature tyenv utsig2
+        typecheck_signature config tyenv utsig2
       in
       let fsig =
         {
@@ -428,7 +420,7 @@ let rec typecheck_signature (tyenv : Typeenv.t) (utsig : untyped_signature) : (s
       return (OpaqueIDMap.empty, ConcFunctor(fsig))
 
   | UTSigWith(utsig0, modidents, tybinds) ->
-      let* (quant0, modsig0) = typecheck_signature tyenv utsig0 in
+      let* (quant0, modsig0) = typecheck_signature config tyenv utsig0 in
       let* ssig =
         match modsig0 with
         | ConcFunctor(fsig) ->
@@ -448,7 +440,7 @@ let rec typecheck_signature (tyenv : Typeenv.t) (utsig : untyped_signature) : (s
                   end
             ) ssig0
       in
-      let* (tydefs, _ctordefs) = bind_types tyenv tybinds in
+      let* (tydefs, ctordefs) = bind_types config tyenv tybinds in
       let* (subst, quant) =
         tydefs |> foldM (fun (subst, quant) (tynm, tentry) ->
           let* (tyid, kd_expected) =
@@ -477,15 +469,23 @@ let rec typecheck_signature (tyenv : Typeenv.t) (utsig : untyped_signature) : (s
         ) (SubstMap.empty, quant0)
       in
       let modsig = modsig0 |> SignatureSubtyping.substitute_concrete subst in
-        (* TODO: use `ctordefs` to update `modsig` *)
+      let modsig =
+        modsig |> update_subsignature (modidents |> List.map (fun (_, modnm) -> modnm)) (function
+        | ConcFunctor(_) ->
+            assert false
+
+        | ConcStructure(ssig) ->
+            ConcStructure(ssig |> add_constructor_definitions ctordefs)
+        )
+      in
       return (quant, modsig)
 
 
-and typecheck_declaration_list (tyenv : Typeenv.t) (utdecls : untyped_declaration list) : (StructSig.t abstracted) ok =
+and typecheck_declaration_list (config : typecheck_config) (tyenv : Typeenv.t) (utdecls : untyped_declaration list) : (StructSig.t abstracted) ok =
   let open ResultMonad in
   let* (quantacc, ssigacc, _) =
     utdecls |> foldM (fun (quantacc, ssigacc, tyenv) utdecl ->
-      let* (quant, ssig) = typecheck_declaration tyenv utdecl in
+      let* (quant, ssig) = typecheck_declaration config tyenv utdecl in
       let quantacc = unify_quantifier quantacc quant in
       let* ssigacc =
         match StructSig.union ssigacc ssig with
@@ -499,14 +499,15 @@ and typecheck_declaration_list (tyenv : Typeenv.t) (utdecls : untyped_declaratio
   return (quantacc, ssigacc)
 
 
-and typecheck_declaration (tyenv : Typeenv.t) (utdecl : untyped_declaration) : (StructSig.t abstracted) ok =
+and typecheck_declaration (config : typecheck_config) (tyenv : Typeenv.t) (utdecl : untyped_declaration) : (StructSig.t abstracted) ok =
   let open ResultMonad in
   match utdecl with
-  | UTDeclValue(stage, (_, x), (typarams, rowparams), mty) ->
+  | UTDeclValue(stage, (_, x), ManualQuantifier(typarams, rowparams), mty) ->
       let* (typarammap, _) = TypeParameterMap.empty |> add_type_parameters (Level.succ Level.bottom) typarams in
       let* (rowparammap, _) = RowParameterMap.empty |> add_row_parameters (Level.succ Level.bottom) rowparams in
       let pre =
         {
+          config          = config;
           stage           = stage;
           level           = Level.succ Level.bottom;
           type_parameters = typarammap;
@@ -529,6 +530,7 @@ and typecheck_declaration (tyenv : Typeenv.t) (utdecl : untyped_declaration) : (
   | UTDeclTypeOpaque((_, tynm), mnkd) ->
       let pre_init =
         {
+          config          = config;
           stage           = Stage0;
           level           = Level.bottom;
           type_parameters = TypeParameterMap.empty;
@@ -552,19 +554,19 @@ and typecheck_declaration (tyenv : Typeenv.t) (utdecl : untyped_declaration) : (
       return (OpaqueIDMap.singleton tyid kd, ssig)
 
   | UTDeclModule((_, modnm), utsig) ->
-      let* absmodsig = typecheck_signature tyenv utsig in
+      let* absmodsig = typecheck_signature config tyenv utsig in
       let (quant, modsig) = absmodsig in
       let mentry = { mod_signature = modsig; } in
       let ssig = StructSig.empty |> StructSig.add_module modnm mentry in
       return (quant, ssig)
 
   | UTDeclSignature((_, signm), utsig) ->
-      let* absmodsig = typecheck_signature tyenv utsig in
+      let* absmodsig = typecheck_signature config tyenv utsig in
       let ssig = StructSig.empty |> StructSig.add_signature signm absmodsig in
       return (OpaqueIDMap.empty, ssig)
 
   | UTDeclInclude(utsig) ->
-      let* absmodsig = typecheck_signature tyenv utsig in
+      let* absmodsig = typecheck_signature config tyenv utsig in
       let (quant, modsig) = absmodsig in
       begin
         match modsig with
@@ -579,6 +581,7 @@ and typecheck_declaration (tyenv : Typeenv.t) (utdecl : untyped_declaration) : (
   | UTDeclMacro((_rng_cs, csnm), (_, mmacty)) ->
       let pre_init =
         {
+          config          = config;
           stage           = Stage0;
           level           = Level.bottom;
           type_parameters = TypeParameterMap.empty;
@@ -593,7 +596,7 @@ and typecheck_declaration (tyenv : Typeenv.t) (utdecl : untyped_declaration) : (
       return (OpaqueIDMap.empty, ssig)
 
 
-let rec typecheck_module (tyenv : Typeenv.t) (utmod : untyped_module) : (signature abstracted * binding list) ok =
+let rec typecheck_module (config : typecheck_config) (tyenv : Typeenv.t) (utmod : untyped_module) : (signature abstracted * binding list) ok =
   let open ResultMonad in
   let (rng, utmodmain) = utmod in
   match utmodmain with
@@ -603,17 +606,17 @@ let rec typecheck_module (tyenv : Typeenv.t) (utmod : untyped_module) : (signatu
       return ((OpaqueIDMap.empty, modsig), [])
 
   | UTModBinds(utbinds) ->
-      let* ((quant, ssig), binds) = typecheck_binding_list tyenv utbinds in
+      let* ((quant, ssig), binds) = typecheck_binding_list config tyenv utbinds in
       return ((quant, ConcStructure(ssig)), binds)
 
   | UTModFunctor(modident1, utsig1, utmod2) ->
       let (_, modnm1) = modident1 in
-      let* absmodsig1 = typecheck_signature tyenv utsig1 in
+      let* absmodsig1 = typecheck_signature config tyenv utsig1 in
       let (quant1, modsig1) = absmodsig1 in
       let* (absmodsig2, _binds2) =
         let mentry1 = { mod_signature = modsig1; } in
         let tyenv = tyenv |> Typeenv.add_module modnm1 mentry1 in
-        typecheck_module tyenv utmod2
+        typecheck_module config tyenv utmod2
       in
       let fsig =
         {
@@ -650,7 +653,7 @@ let rec typecheck_module (tyenv : Typeenv.t) (utmod : untyped_module) : (signatu
                   in
                   let* ((_, modsig0), binds) =
                     let mentry0 = { mod_signature = modsig2; } in
-                    typecheck_module (tyenv0 |> Typeenv.add_module modnm0 mentry0) utmod0
+                    typecheck_module config (tyenv0 |> Typeenv.add_module modnm0 mentry0) utmod0
                   in
                   let (quant1_subst, modsig_cod1_subst) =
                     absmodsig_cod1 |> SignatureSubtyping.substitute_abstract subst
@@ -666,17 +669,17 @@ let rec typecheck_module (tyenv : Typeenv.t) (utmod : untyped_module) : (signatu
   | UTModCoerce(modident1, utsig2) ->
       let* mentry1 = find_module tyenv modident1 in
       let modsig1 = mentry1.mod_signature in
-      let* absmodsig2 = typecheck_signature tyenv utsig2 in
+      let* absmodsig2 = typecheck_signature config tyenv utsig2 in
       let* absmodsig = coerce_signature rng modsig1 absmodsig2 in
       return (absmodsig, [])
 
 
-and typecheck_binding_list (tyenv : Typeenv.t) (utbinds : untyped_binding list) : (StructSig.t abstracted * binding list) ok =
+and typecheck_binding_list (config : typecheck_config) (tyenv : Typeenv.t) (utbinds : untyped_binding list) : (StructSig.t abstracted * binding list) ok =
   let open ResultMonad in
   let* (binds, (quant, ssig)) =
     let* (bindacc, _tyenv, quantacc, ssigacc) =
       utbinds |> foldM (fun (bindacc, tyenv, quantacc, ssigacc) utbind ->
-        let* (binds, (quant, ssig)) = typecheck_binding tyenv utbind in
+        let* (binds, (quant, ssig)) = typecheck_binding config tyenv utbind in
         let tyenv = tyenv |> add_to_type_environment_by_signature ssig in
         let bindacc = Alist.append bindacc binds in
         let quantacc = unify_quantifier quantacc quant in
@@ -690,13 +693,14 @@ and typecheck_binding_list (tyenv : Typeenv.t) (utbinds : untyped_binding list) 
   return ((quant, ssig), binds)
 
 
-and typecheck_binding (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding list * StructSig.t abstracted) ok =
+and typecheck_binding (config : typecheck_config) (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding list * StructSig.t abstracted) ok =
   let open ResultMonad in
-  let (_, utbindmain) = utbind in
+  let (rng, utbindmain) = utbind in
   match utbindmain with
-  | UTBindValue(stage, valbind) ->
+  | UTBindValue(attrs, stage, valbind) ->
       let pre =
         {
+          config          = config;
           stage           = stage;
           type_parameters = TypeParameterMap.empty;
           row_parameters  = RowParameterMap.empty;
@@ -704,87 +708,90 @@ and typecheck_binding (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding 
           level           = Level.bottom;
         }
       in
-      let* (rec_or_nonrecs, ssig) =
-        match valbind with
-        | UTNonRec(ident, utast1) ->
-            let presub = { pre with level = Level.succ pre.level; } in
-            let (_, varnm) = ident in
-            let evid = EvalVarID.fresh ident in
-            let* (e1_raw, ty1) = Typechecker.typecheck presub tyenv utast1 in
-            let e1 = e1_raw in
-(*
-            tyannot |> Option.map (fun mnty ->
-              let tyA = decode_manual_type pre tyenv mnty in
-              unify ty1 tyA
-            ) |> ignore;
-*)
-(*
-            let should_be_polymorphic = is_nonexpansive_expression e1 in
-*)
-            let should_be_polymorphic = true in
-            let ssig =
-              let pty =
-                if should_be_polymorphic then
-                  TypeConv.generalize pre.level (TypeConv.erase_range_of_type ty1)
-                else
-                  TypeConv.lift_poly (TypeConv.erase_range_of_type ty1)
-              in
-              let ventry =
-                {
-                  val_type  = pty;
-                  val_name  = Some(evid);
-                  val_stage = pre.stage;
-                }
-              in
-              StructSig.empty |> StructSig.add_value varnm ventry
-            in
-            return ([ NonRec(evid, e1) ], ssig)
-
-        | UTRec(utrecbinds) ->
-            let* quints = Typechecker.typecheck_letrec pre tyenv utrecbinds in
-            let (recbindacc, ssig) =
-              quints |> List.fold_left (fun (recbindacc, ssig) quint ->
-                let (x, pty, evid, recbind) = quint in
-                let ssig =
-                  let ventry =
-                    {
-                      val_type  = pty;
-                      val_name  = Some(evid);
-                      val_stage = stage;
-                    }
-                  in
-                  ssig |> StructSig.add_value x ventry
-                in
-                let recbindacc = Alist.extend recbindacc recbind in
-                (recbindacc, ssig)
-              ) (Alist.empty, StructSig.empty)
-            in
-            return ([ Rec(recbindacc |> Alist.to_list) ], ssig)
-
-        | UTMutable((rng, varnm) as var, utastI) ->
-            let* (eI, tyI) = Typechecker.typecheck { pre with quantifiability = Unquantifiable; } tyenv utastI in
-            let evid = EvalVarID.fresh var in
-            let pty = TypeConv.lift_poly (rng, RefType(tyI)) in
-            let ssig =
-              let ventry =
-                {
-                  val_type  = pty;
-                  val_name  = Some(evid);
-                  val_stage = pre.stage;
-                }
-              in
-              StructSig.empty |> StructSig.add_value varnm ventry
-            in
-            return ([ Mutable(evid, eI) ], ssig)
+      let* valattr =
+        ValueAttribute.make attrs
+          |> Result.map_error (fun e -> ValueAttributeError(e))
       in
-      let binds = rec_or_nonrecs |> List.map (fun rec_or_nonrec -> Bind(stage, rec_or_nonrec)) in
-      return (binds, (OpaqueIDMap.empty, ssig))
+      if valattr.ValueAttribute.is_test then
+        match (stage, valbind) with
+        | (Stage1, UTNonRec(utletbind)) ->
+            let pty_expected =
+              let ty_dom = (Range.dummy "test-dom", BaseType(UnitType)) in
+              let ty_cod = (Range.dummy "test-cod", BaseType(UnitType)) in
+              Poly(Range.dummy "test-func", FuncType(RowEmpty, ty_dom, ty_cod))
+            in
+            let* (test_name, pty1, evid, e1) =
+              Typechecker.typecheck_let_nonrec ~always_polymorphic:true pre tyenv utletbind
+            in
+            if TypeConv.poly_type_equal pty_expected pty1 then
+              return ([ BindTest(evid, test_name, e1) ], (OpaqueIDMap.empty, StructSig.empty))
+            else
+              err @@ TestMustBeUnitToUnit(rng, pty1)
+
+        | _ ->
+            err @@ TestMustBeStage1NonRec(rng)
+      else
+        let* (rec_or_nonrecs, ssig) =
+          match valbind with
+          | UTNonRec(utletbind) ->
+              let* (varnm, pty1, evid, e1) =
+                Typechecker.typecheck_let_nonrec ~always_polymorphic:true pre tyenv utletbind
+              in
+              let ssig =
+                let ventry =
+                  {
+                    val_type  = pty1;
+                    val_name  = Some(evid);
+                    val_stage = pre.stage;
+                  }
+                in
+                StructSig.empty |> StructSig.add_value varnm ventry
+              in
+              return ([ NonRec(evid, e1) ], ssig)
+
+          | UTRec(utrecbinds) ->
+              let* quints = Typechecker.typecheck_let_rec pre tyenv utrecbinds in
+              let (recbindacc, ssig) =
+                quints |> List.fold_left (fun (recbindacc, ssig) quint ->
+                  let (x, pty, evid, recbind) = quint in
+                  let ssig =
+                    let ventry =
+                      {
+                        val_type  = pty;
+                        val_name  = Some(evid);
+                        val_stage = stage;
+                      }
+                    in
+                    ssig |> StructSig.add_value x ventry
+                  in
+                  let recbindacc = Alist.extend recbindacc recbind in
+                  (recbindacc, ssig)
+                ) (Alist.empty, StructSig.empty)
+              in
+              return ([ Rec(recbindacc |> Alist.to_list) ], ssig)
+
+          | UTMutable(ident, utastI) ->
+              let* (varnm, pty_ref, evid, eI) = Typechecker.typecheck_let_mutable pre tyenv ident utastI in
+              let ssig =
+                let ventry =
+                  {
+                    val_type  = pty_ref;
+                    val_name  = Some(evid);
+                    val_stage = pre.stage;
+                  }
+                in
+                StructSig.empty |> StructSig.add_value varnm ventry
+              in
+              return ([ Mutable(evid, eI) ], ssig)
+        in
+        let binds = rec_or_nonrecs |> List.map (fun rec_or_nonrec -> Bind(stage, rec_or_nonrec)) in
+        return (binds, (OpaqueIDMap.empty, ssig))
 
   | UTBindType([]) ->
       assert false
 
   | UTBindType(tybinds) ->
-      let* (tydefs, ctordefs) = bind_types tyenv tybinds in
+      let* (tydefs, ctordefs) = bind_types config tyenv tybinds in
       let ssig =
         tydefs |> List.fold_left (fun ssig (tynm, tentry) ->
           ssig |> StructSig.add_type tynm tentry
@@ -793,32 +800,40 @@ and typecheck_binding (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding 
       let ssig = ssig |> add_constructor_definitions ctordefs in
       return ([], (OpaqueIDMap.empty, ssig))
 
-  | UTBindModule(modident, utsigopt2, utmod1) ->
-      let (rng_mod, modnm) = modident in
-      let* (absmodsig1, binds1) = typecheck_module tyenv utmod1 in
-      let* (quant, modsig) =
-        match utsigopt2 with
-        | None ->
-            return absmodsig1
+  | UTBindModule(attrs, modident, utsigopt2, utmod1) ->
+      let* modattr =
+        ModuleAttribute.make attrs
+          |> Result.map_error (fun e -> ModuleAttributeError(e))
+      in
+      if modattr.ModuleAttribute.for_test_only && not config.testing then
+        (* Ignores the whole binding when not running tests. *)
+        return ([], (OpaqueIDMap.empty, StructSig.empty))
+      else
+        let (rng_mod, modnm) = modident in
+        let* (absmodsig1, binds1) = typecheck_module config tyenv utmod1 in
+        let* (quant, modsig) =
+          match utsigopt2 with
+          | None ->
+              return absmodsig1
 
-        | Some(utsig2) ->
-            let (_, modsig1) = absmodsig1 in
-            let* absmodsig2 = typecheck_signature tyenv utsig2 in
-            coerce_signature rng_mod modsig1 absmodsig2
-      in
-      let ssig =
-        let mentry = { mod_signature = modsig; } in
-        StructSig.empty |> StructSig.add_module modnm mentry
-      in
-      return (binds1, (quant, ssig))
+          | Some(utsig2) ->
+              let (_, modsig1) = absmodsig1 in
+              let* absmodsig2 = typecheck_signature config tyenv utsig2 in
+              coerce_signature rng_mod modsig1 absmodsig2
+        in
+        let ssig =
+          let mentry = { mod_signature = modsig; } in
+          StructSig.empty |> StructSig.add_module modnm mentry
+        in
+        return (binds1, (quant, ssig))
 
   | UTBindSignature((_, signm), utsig) ->
-      let* absmodsig = typecheck_signature tyenv utsig in
+      let* absmodsig = typecheck_signature config tyenv utsig in
       let ssig = StructSig.empty |> StructSig.add_signature signm absmodsig in
       return ([], (OpaqueIDMap.empty, ssig))
 
   | UTBindInclude(utmod) ->
-      let* (absmodsig, binds) = typecheck_module tyenv utmod in
+      let* (absmodsig, binds) = typecheck_module config tyenv utmod in
       let (quant, modsig) = absmodsig in
       begin
         match modsig with
@@ -830,9 +845,10 @@ and typecheck_binding (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding 
             err (NotAStructureSignature(rng_mod, fsig))
       end
 
-  | UTBindInlineMacro((rng_cs, csnm), macparams, utast1) ->
+  | UTBindInlineMacro(_attrs, (rng_cs, csnm), macparams, utast1) ->
       let pre =
         {
+          config          = config;
           stage           = Stage1;
           type_parameters = TypeParameterMap.empty;
           row_parameters  = RowParameterMap.empty;
@@ -857,9 +873,10 @@ and typecheck_binding (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding 
       let binds = [ Bind(Stage0, NonRec(evid, abstraction_list evids (Next(e1)))) ] in
       return (binds, (OpaqueIDMap.empty, ssig))
 
-  | UTBindBlockMacro((rng_cs, csnm), macparams, utast1) ->
+  | UTBindBlockMacro(_attrs, (rng_cs, csnm), macparams, utast1) ->
       let pre =
         {
+          config          = config;
           stage           = Stage1;
           type_parameters = TypeParameterMap.empty;
           row_parameters  = RowParameterMap.empty;
@@ -885,17 +902,15 @@ and typecheck_binding (tyenv : Typeenv.t) (utbind : untyped_binding) : (binding 
       return (binds, (OpaqueIDMap.empty, ssig))
 
 
-let main (tyenv : Typeenv.t) (utsig_opt : untyped_signature option) (utbinds : untyped_binding list) : (StructSig.t abstracted * binding list) ok =
+let main (config : typecheck_config) (tyenv : Typeenv.t) (absmodsig_opt : (signature abstracted) option) (rng_struct : Range.t) (utbinds : untyped_binding list) : (StructSig.t abstracted * binding list) ok =
   let open ResultMonad in
-  match utsig_opt with
+  match absmodsig_opt with
   | None ->
-      typecheck_binding_list tyenv utbinds
+      typecheck_binding_list config tyenv utbinds
 
-  | Some(utsig) ->
-      let* absmodsig = typecheck_signature tyenv utsig in
-      let* ((_, ssig), binds) = typecheck_binding_list tyenv utbinds in
-      let rng = Range.dummy "main_bindings" in (* TODO (error): give appropriate ranges *)
-      let* (quant, modsig) = coerce_signature rng (ConcStructure(ssig)) absmodsig in
+  | Some(absmodsig) ->
+      let* ((_, ssig), binds) = typecheck_binding_list config tyenv utbinds in
+      let* (quant, modsig) = coerce_signature rng_struct (ConcStructure(ssig)) absmodsig in
       let ssig =
         match modsig with
         | ConcFunctor(_)      -> assert false

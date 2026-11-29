@@ -4,6 +4,14 @@ open LengthInterface
 open GraphicBase
 
 
+exception FontIsNotSet of {
+  raw        : CharBasis.script;
+  normalized : CharBasis.script;
+}
+
+exception MathFontIsNotSet
+
+
 type pure_badness = int
 [@@deriving show]
 
@@ -26,18 +34,12 @@ type reachability =
   | Reachable of ratios
 [@@deriving show]
 
-type font_abbrev = string
-[@@deriving show]
-
-type math_font_abbrev = string
-[@@deriving show]
-
 type file_path = string
 
-type font_with_size = font_abbrev * Length.t
+type font_with_size = FontKey.t * Length.t
 [@@deriving show]
 
-type font_with_ratio = font_abbrev * float * float
+type font_with_ratio = FontKey.t * float * float
 [@@deriving show]
 
 type page_content_scheme = {
@@ -66,7 +68,7 @@ type paddings = {
 
 
 type horz_string_info = {
-  font_abbrev    : font_abbrev;
+  font_key       : FontKey.t;
   text_font_size : length;
   text_color     : color;
   rising         : length;
@@ -74,9 +76,9 @@ type horz_string_info = {
 [@@deriving show { with_path = false }]
 
 type math_string_info = {
-  info_math_font_abbrev : math_font_abbrev;
-  info_math_font_size   : length;
-  info_math_color       : color;
+  info_math_font_key  : FontKey.t;
+  info_math_font_size : length;
+  info_math_color     : color;
 }
 [@@deriving show { with_path = false }]
 
@@ -156,7 +158,11 @@ type context_main = {
     [@printer (fun fmt _ -> Format.fprintf fmt "<map>")]
   dominant_wide_script    : CharBasis.script;
   dominant_narrow_script  : CharBasis.script;
+  script_map              : ScriptDataMap.t;
+    [@printer (fun fmt _ -> Format.fprintf fmt "<map>")]
   script_space_map        : (float * float * float) CharBasis.ScriptSpaceMap.t;
+    [@printer (fun fmt _ -> Format.fprintf fmt "<map>")]
+  line_break_map          : LineBreakDataMap.t;
     [@printer (fun fmt _ -> Format.fprintf fmt "<map>")]
   space_natural           : float;
   space_shrink            : float;
@@ -187,7 +193,7 @@ type context_main = {
   space_math_prefix       : float * float * float;
   left_hyphen_min         : int;
   right_hyphen_min        : int;
-  math_font_abbrev        : math_font_abbrev;
+  math_font_key           : FontKey.t option;
   math_script_level       : math_script_level;
 }
 
@@ -506,42 +512,6 @@ and evaled_row =
 type column = cell list
 
 
-let normalize_script ctx script_raw =
-  match script_raw with
-  | CharBasis.CommonNarrow
-  | CharBasis.Inherited ->
-      ctx.dominant_narrow_script
-
-  | CharBasis.CommonWide ->
-      ctx.dominant_wide_script
-
-  | _ -> script_raw
-
-
-let get_font_with_ratio ctx script_raw =
-  let script = normalize_script ctx script_raw in
-    match ctx.font_scheme |> CharBasis.ScriptSchemeMap.find_opt script with
-    | None          -> failwith "get_font_with_ratio"
-    | Some(fontsch) -> fontsch
-
-
-let get_language_system ctx script_raw =
-  let script = normalize_script ctx script_raw in
-    match ctx.langsys_scheme |> CharBasis.ScriptSchemeMap.find_opt script with
-    | None          -> CharBasis.NoLanguageSystem
-    | Some(langsys) -> langsys
-
-
-let get_string_info ctx script_raw =
-  let (font_abbrev, ratio, rising_ratio) = get_font_with_ratio ctx script_raw in
-    {
-      font_abbrev    = font_abbrev;
-      text_font_size = ctx.font_size *% ratio;
-      text_color     = ctx.text_color;
-      rising         = ctx.manual_rising +% ctx.font_size *% rising_ratio;
-    }
-
-
 let get_metrics_of_evaled_horz_box ((wid, evhbmain) : evaled_horz_box) : length * length * length =
   let (hgt, dpt) =
     match evhbmain with
@@ -599,7 +569,7 @@ let get_metrics_of_intermediate_horz_box_list (imhblst : intermediate_horz_box l
 let rec extract_string (hblst : horz_box list) : string =
   let extract_one hb =
     match hb with
-    | HorzPure(PHCInnerString{ chars = uchs; _ })  -> string_of_uchlst uchs
+    | HorzPure(PHCInnerString{ chars = uchs; _ })  -> UtfUtil.encode_utf8 uchs
     | HorzPure(PHCInnerMathGlyph(_))               -> ""
     | HorzPure(PHGRising{ contents = hbs; _ })     -> extract_string hbs
     | HorzPure(PHGFixedFrame{ contents = hbs; _ }) -> extract_string hbs

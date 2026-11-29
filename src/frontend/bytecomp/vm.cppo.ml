@@ -1,6 +1,7 @@
 (* -unused-value-declaration *)
 [@@@ocaml.warning "-32"]
 
+open MyUtil
 open LengthInterface
 open GraphicBase
 open SyntaxBase
@@ -21,6 +22,12 @@ let make_entry (v : syntactic_value) : stack_entry =
 
 let report_dynamic_error msg =
   raise (ExecError(msg))
+
+
+let validate_as_abs_path (s : string) : abs_path =
+  match AbsPath.of_string s with
+  | None          -> report_dynamic_error (Printf.sprintf "not an absolute path: \"%s\"" s)
+  | Some(abspath) -> abspath
 
 (*
 type compiled_nom_inline_text_element =
@@ -72,6 +79,11 @@ let newframe_recycle (env : vmenv) (preenv : vmenv) (size : int) : vmenv =
 let lex_horz_text (ctx : HorzBox.context_main) (s_utf8 : string) : HorzBox.horz_box list =
   let uchlst = InternalText.to_uchar_list (InternalText.of_utf8 s_utf8) in
   HorzBox.([ HorzPure(PHCInnerString{ context = ctx; chars = uchlst }) ])
+
+
+let get_runtime_config (env : vmenv) : runtime_config =
+  let (global, _) = env in
+  global.env_config
 
 
 let popn (stack : stack) (n : int) : syntactic_value list * stack =

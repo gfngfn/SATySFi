@@ -125,6 +125,69 @@ Context(ctx, { ctxsub with math_command = mcmd; })
         ~code:{|
 Context(ctx, { ctxsub with code_text_command = ctcmd; })
 |}
+    ; inst "PrimitiveSetHyphenationDictionary"
+        ~name:"set-hyphenation-dictionary"
+        ~type_:Type.(tHYPH @-> tCTX @-> tCTX)
+        ~fields:[
+        ]
+        ~params:[
+          param "hyph" ~type_:"hyphenation";
+          param "(ctx, ctxsub)" ~type_:"context";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~code:{|
+Context({ ctx with hyphen_dictionary = hyph; }, ctxsub)
+|}
+    ; inst "LoadHyphenationDictionary"
+        ~name:"load-hyphenation-dictionary"
+        ~type_:Type.(tS @-> tHYPH)
+        ~fields:[
+        ]
+        ~params:[
+          param "abspathstr_hyph" ~type_:"string";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~code:{|
+let abspath_hyph = validate_as_abs_path abspathstr_hyph in
+let hyph = LoadHyph.main abspath_hyph in
+BaseConstant(BCHyphenation(hyph))
+|}
+    ; inst "PrimitiveSetUnicodeCharDatabase"
+        ~name:"set-unicode-char-database"
+        ~type_:Type.(tUCD @-> tCTX @-> tCTX)
+        ~fields:[
+        ]
+        ~params:[
+          param "(script_map, line_break_map)" ~type_:"unicode_char_database";
+          param "(ctx, ctxsub)" ~type_:"context";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~code:{|
+Context({ ctx with script_map; line_break_map; }, ctxsub)
+|}
+    ; inst "PrimitiveLoadUnicodeCharDatabase"
+        ~name:"load-unicode-char-database"
+        ~type_:Type.(tS @-> tS @-> tS @-> tUCD)
+        ~fields:[
+        ]
+        ~params:[
+          param "abspathstr_script" ~type_:"string";
+          param "abspathstr_east_asian_width" ~type_:"string";
+          param "abspathstr_line_break" ~type_:"string";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~code:{|
+let script_map =
+  ScriptDataMap.make_from_file
+    ~script:(validate_as_abs_path abspathstr_script)
+    ~east_asian_width:(validate_as_abs_path abspathstr_east_asian_width)
+in
+let line_break_map =
+  LineBreakDataMap.make_from_file
+    (validate_as_abs_path abspathstr_line_break)
+in
+BaseConstant(BCUnidata((script_map, line_break_map)))
+|}
     ; inst "PrimitiveGetLeftMathClass"
         ~name:"get-left-math-class"
         ~type_:Type.(tMB @-> tOPT tMATHCLS)
@@ -273,7 +336,7 @@ make_math_boxes [ MathBoxFraction{ context = ictx; numerator = ms1; denominator 
         ~is_text_mode_primitive:true
         ~code:{|
 let degree = get_option get_math_boxes value1mopt in
-let radical = Primitives.default_radical in  (* temporary; should be changeable *)
+let radical = Primitives.default_radical in  (* TODO: make this changeable *)
 make_math_boxes [ MathBoxRadical{ context; radical; degree; inner } ]
 |}
     ; inst "PrimitiveMathParen"
@@ -523,8 +586,10 @@ make_inline_boxes HorzBox.([ HorzPure(PHGFixedTabular{
           param "pageno" ~type_:"int";
         ]
         ~is_pdf_mode_primitive:true
+        ~needs_runtime_config:true
         ~code:{|
-let abspath = MyUtil.make_abs_path (Filename.concat (OptionState.job_directory ()) relpathstr) in
+(* TODO: fix the origin directory *)
+let abspath = validate_as_abs_path (Filename.concat runtime_config.job_directory relpathstr) in
 let imgkey = ImageInfo.add_pdf abspath pageno in
 make_image_key imgkey
 |}
@@ -537,8 +602,10 @@ make_image_key imgkey
           param "relpath" ~type_:"string";
         ]
         ~is_pdf_mode_primitive:true
+        ~needs_runtime_config:true
         ~code:{|
-let abspath = MyUtil.make_abs_path (Filename.concat (OptionState.job_directory ()) relpath) in
+(* TODO: fix the origin directory *)
+let abspath = validate_as_abs_path (Filename.concat runtime_config.job_directory relpath) in
 let imgkey = ImageInfo.add_image abspath in
 make_image_key imgkey
 |}
@@ -937,18 +1004,6 @@ make_text_mode_context (tctx, tctxsub)
 let width = ctx.HorzBox.paragraph_width in
 make_inline_boxes [ HorzEmbeddedVertBreakable{ width; contents } ]
 |}
-    ; inst "PrimitiveFont"
-        ~fields:[
-        ]
-        ~params:[
-          param "abbrev" ~type_:"string";
-          param "size_ratio" ~type_:"float";
-          param "rising_ratio" ~type_:"float";
-        ]
-        ~is_pdf_mode_primitive:true
-        ~code:{|
-make_font_value (abbrev, size_ratio, rising_ratio)
-|}
     ; inst "PrimitiveLineBreak"
         ~name:"line-break"
         ~type_:Type.(tB @-> tB @-> tCTX @-> tIB @-> tBB)
@@ -1312,8 +1367,8 @@ match ctx.script_space_map |> CharBasis.ScriptSpaceMap.find_opt (script1, script
         ]
         ~is_pdf_mode_primitive:true
         ~code:{|
-let mfabbrev = Context.math_font_abbrev ictx in
-let mc = FontInfo.get_math_constants mfabbrev in
+let mathkey = Context.math_font_key_exn ictx in
+let mc = FontInfo.get_math_constants mathkey in
 make_float (mc.FontFormat.axis_height)
 |}
     ; inst "PrimitiveSetParagraphMargin"
@@ -1377,12 +1432,12 @@ make_length (ctx.HorzBox.font_size)
 |}
     ; inst "PrimitiveSetFont"
         ~name:"set-font"
-        ~type_:Type.(tSCR @-> tFONT @-> tCTX @-> tCTX)
+        ~type_:Type.(tSCR @-> tFONTWR @-> tCTX @-> tCTX)
         ~fields:[
         ]
         ~params:[
           param "script" ~type_:"script";
-          param "font_info" ~type_:"font";
+          param "font_info" ~type_:"font_with_ratio";
           param "(ctx, ctxsub)" ~type_:"context";
         ]
         ~is_pdf_mode_primitive:true
@@ -1392,7 +1447,7 @@ Context(HorzBox.({ ctx with font_scheme = font_scheme_new; }), ctxsub)
 |}
     ; inst "PrimitiveGetFont"
         ~name:"get-font"
-        ~type_:Type.(tSCR @-> tCTX @-> tFONT)
+        ~type_:Type.(tSCR @-> tCTX @-> tFONTWR)
         ~fields:[
         ]
         ~params:[
@@ -1401,21 +1456,21 @@ Context(HorzBox.({ ctx with font_scheme = font_scheme_new; }), ctxsub)
         ]
         ~is_pdf_mode_primitive:true
         ~code:{|
-let fontwr = HorzBox.get_font_with_ratio ctx script in
-make_font_value fontwr
+let fontwr = ScriptHandler.get_font_with_ratio ctx script in
+make_font_with_ratio_value fontwr
 |}
     ; inst "PrimitiveSetMathFont"
         ~name:"set-math-font"
-        ~type_:Type.(tS @-> tCTX @-> tCTX)
+        ~type_:Type.(tFONTKEY @-> tCTX @-> tCTX)
         ~fields:[
         ]
         ~params:[
-          param "mfabbrev" ~type_:"string";
+          param "mathkey" ~type_:"font_key";
           param "(ctx, ctxsub)" ~type_:"context";
         ]
         ~is_pdf_mode_primitive:true
         ~code:{|
-Context(HorzBox.({ ctx with math_font_abbrev = mfabbrev; }), ctxsub)
+Context(HorzBox.({ ctx with math_font_key = Some(mathkey); }), ctxsub)
 |}
     ; inst "PrimitiveSetDominantWideScript"
         ~name:"set-dominant-wide-script"
@@ -1494,7 +1549,7 @@ Context(HorzBox.({ ctx with
         ]
         ~is_pdf_mode_primitive:true
         ~code:{|
-let langsys = HorzBox.get_language_system ctx script in
+let langsys = ScriptHandler.get_language_system ctx script in
 make_language_system_value langsys
 |}
     ; inst "PrimitiveSetTextColor"
@@ -2621,6 +2676,66 @@ make_float (flt1 *. flt2)
         ~code:{|
 make_float (flt1 /. flt2)
 |}
+    ; inst "PrimitiveFloatGreaterThan"
+        ~name:">."
+        ~type_:Type.(tFL @-> tFL @-> tB)
+        ~fields:[
+        ]
+        ~params:[
+          param "flt1" ~type_:"float";
+          param "flt2" ~type_:"float";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~is_text_mode_primitive:true
+        ~code:{|
+make_bool (flt1 > flt2)
+|}
+    ; inst "PrimitiveFloatLessThan"
+        ~name:"<."
+        ~type_:Type.(tFL @-> tFL @-> tB)
+        ~fields:[
+        ]
+        ~params:[
+          param "flt1" ~type_:"float";
+          param "flt2" ~type_:"float";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~is_text_mode_primitive:true
+        ~code:{|
+make_bool (flt1 < flt2)
+|}
+      (* Note: `x1 >=. x2` is not equivalent to `not (x1 <. x2)` due to NaNs.
+         TODO: make float-related primitives clearly conform to IEEE 754 *)
+    ; inst "PrimitiveFloatGreaterThanOrEqualTo"
+        ~name:">=."
+        ~type_:Type.(tFL @-> tFL @-> tB)
+        ~fields:[
+        ]
+        ~params:[
+          param "flt1" ~type_:"float";
+          param "flt2" ~type_:"float";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~is_text_mode_primitive:true
+        ~code:{|
+make_bool (flt1 >= flt2)
+|}
+      (* Note: `x1 <=. x2` is not equivalent to `not (x1 >. x2)` due to NaNs.
+         TODO: make float-related primitives clearly conform to IEEE 754 *)
+    ; inst "PrimitiveFloatLessThanOrEqualTo"
+        ~name:"<=."
+        ~type_:Type.(tFL @-> tFL @-> tB)
+        ~fields:[
+        ]
+        ~params:[
+          param "flt1" ~type_:"float";
+          param "flt2" ~type_:"float";
+        ]
+        ~is_pdf_mode_primitive:true
+        ~is_text_mode_primitive:true
+        ~code:{|
+make_bool (flt1 <= flt2)
+|}
     ; inst "PrimitiveSin"
         ~name:"sin"
         ~type_:Type.(tFL @-> tFL)
@@ -3080,6 +3195,7 @@ Tuple([v1; v2; v3])
         ]
         ~is_pdf_mode_primitive:true
         ~is_text_mode_primitive:true
+        ~needs_runtime_config:true
         ~code:{|
 let parts = Core.Filename.parts relpath in
 begin
@@ -3089,8 +3205,7 @@ begin
     ()
 end;
 let abspath =
-  let jobdir = OptionState.job_directory () in
-  Filename.concat jobdir relpath
+  Filename.concat runtime_config.job_directory relpath
 in
 let inc = open_in abspath in
 let rec aux lineacc =

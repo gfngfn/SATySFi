@@ -1,22 +1,17 @@
-% -*- coding: utf-8 -*-
-@require: pervasives
-@require: itemize
-@require: stdjabook
-@import: local
-@import: local-math
+use package open Stdlib
+use package open Stdlib.Logo
+use package open Math
+use package open Itemize
+use package open StdJaBook
+use open Local of `local`
+use open LocalMath of `local-math`
 
-let open Pervasives in
-let open Itemize in
-let open Math in
-let open StdJaBook in
-let open Local in
-let open LocalMath in
 document ?(
   show-toc = true,
 ) (|
   title = {
-    \SATySFi;の\fil-both;\no-break{基本型}と
-    \fil-both;\no-break{プリミティヴ}
+    \SATySFi;の\Inline.fil-both;\Inline.no-break{基本型}と
+    \Inline.fil-both;\Inline.no-break{プリミティヴ}
   },
   author = {Takashi SUWA},
 |) '<
