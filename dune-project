@@ -43,6 +43,7 @@
     (< 5.0.5)))
   (camlpdf
    (= 2.3.1+satysfi))
+  conf-libpng
   (cmdliner
    (and
     (>= 1.1.1)
