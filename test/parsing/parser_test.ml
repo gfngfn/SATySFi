@@ -17,7 +17,8 @@ let () =
   |> List.tl
   |> Option.value ~default:[]
   |> List.iter ~f:begin fun fname ->
-    Out_channel.printf "\n;; %s\n" fname;
+    let basename = Filename.basename fname in
+    Out_channel.printf "\n;; %s\n" basename;
     In_channel.with_file fname
       ~f:(fun in_ch ->
           Lexing.from_channel in_ch
