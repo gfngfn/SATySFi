@@ -543,6 +543,11 @@ and lex_inline stack = parse
         let tok = String.sub (Lexing.lexeme lexbuf) 1 1 in
         CHAR(get_pos lexbuf, tok)
       }
+  | "~"
+      {
+        let pos = get_pos lexbuf in
+        NO_BREAK_SPACE(pos)
+      }
   | "${"
       {
         Stack.push MathState stack;
