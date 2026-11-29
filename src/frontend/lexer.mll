@@ -132,7 +132,7 @@ let lower = (small (digit | latin | "-")*)
 let upper = (capital (digit | latin | "-")*)
 let symbol = ( [' '-'@'] | ['['-'`'] | ['{'-'~'] )
 let opsymbol = ( '+' | '-' | '*' | '/' | '^' | '&' | '|' | '!' | ':' | '=' | '<' | '>' | '~' | '\'' | '.' | '?' )
-let str = [^ ' ' '\t' '\n' '\r' '@' '`' '\\' '{' '}' '<' '>' '%' '|' '*' '$' '#' ';']
+let str = [^ ' ' '\t' '\n' '\r' '~' '@' '`' '\\' '{' '}' '<' '>' '%' '|' '*' '$' '#']
 let mathsymboltop = ('+' | '-' | '*' | '/' | ':' | '=' | '<' | '>' | '~' | '.' | ',' | '`')
 let mathsymbol = (mathsymboltop | '?')
 let mathascii = (small | capital | digit)
