@@ -57,8 +57,7 @@
 
 (menhir
  (modules parser dataParser)
- (explain true)
- (flags --table))
+ (flags (--table)))
 
 (rule
  (targets types.ml)

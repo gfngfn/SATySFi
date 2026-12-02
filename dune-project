@@ -1,4 +1,4 @@
-(lang dune 3.16)
+(lang dune 3.17)
 
 (using menhir 3.0)
 
@@ -70,7 +70,7 @@
    (= 2.0.0~alpha4))
   (otfed
    (and
-    (>= 0.3.1)
+    (>= 0.3.4)
     (< 0.4)))
   (ppx_deriving
    (and

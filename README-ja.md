@@ -1,6 +1,6 @@
 ![logo1](https://raw.githubusercontent.com/wiki/gfngfn/SATySFi/img/satysfi-logo.png)
 
-[![Build Status](https://github.com/gfngfn/SATySFi/workflows/CI/badge.svg?branch=master)](https://github.com/gfngfn/SATySFi/actions?query=workflow%3ACI)
+[![Build Status](https://github.com/gfngfn/SATySFi/actions/workflows/main.yml/badge.svg?branch=master)](https://github.com/gfngfn/SATySFi/actions?query=workflow%3ACI)
 
 **注意： 2024年3月現在，SATySFi は 0.0.x から 0.1.x へと移行する過程にあります．このREADMEをはじめとして多くの文書では古くなっている情報が残っているかもしれません．**
 
@@ -17,7 +17,6 @@
 * [The SATySFi​book](https://booth.pm/ja/items/1127224)を購入頂いた，多くの匿名の支援者の方々
 
 また，2024年3月現在も発展を続けています。
-
 
 ## OPAM を使ったインストール方法
 
