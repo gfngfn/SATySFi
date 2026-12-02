@@ -9,3 +9,4 @@
 *.satysfi-aux.yaml
 /saphe
 /satysfi
+/*.install
