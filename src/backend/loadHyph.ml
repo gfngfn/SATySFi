@@ -1,8 +1,6 @@
 
 open MyUtil
 open CharBasis
-open ConfigError
-open ConfigUtil
 
 type number = int
 
@@ -15,6 +13,9 @@ type pattern_element =
   | UChar of int
 
 type pattern = (pattern_element list) * hyph_rule
+
+(* For the interface: *)
+type exception_entry = pattern
 
 type match_result =
   | MatchNormal    of (number * number list) list
@@ -234,12 +235,6 @@ type t = PatternTrie.t
 let empty = PatternTrie.empty
 
 
-type hyphenation_config = {
-  patterns : pattern list;
-  exceptions : pattern list;
-}
-
-
 (* -- Special marker matches the beginning or ending of a word. -- *)
 let specialmarker_uch = Uchar.of_char '.'
 
@@ -248,13 +243,10 @@ let add_specialmarker pelst =
   (SpecialMarker :: pelst) @ [SpecialMarker]
 
 
-let exception_decoder : pattern ConfigDecoder.t =
-  let open ConfigDecoder in
-  get "word" string >>= fun wordfrom ->
-  get "fragments" (list string) >>= fun fraclstto ->
-  let wfuchlst = InternalText.to_uchar_list (InternalText.of_utf8 wordfrom) in
-  let wfpelst = add_specialmarker (wfuchlst |> List.map (fun uch -> UChar(Uchar.to_int uch))) in
-  succeed (wfpelst, Exception(fraclstto))
+let make_exception (word : string) (fragments : string list) : exception_entry =
+  let uchs = InternalText.to_uchar_list (InternalText.of_utf8 word) in
+  let pes = add_specialmarker (uchs |> List.map (fun uch -> UChar(Uchar.to_int uch))) in
+  (pes, Exception(fragments))
 
 
 let numeric (uch : Uchar.t) : number option =
@@ -267,7 +259,7 @@ let numeric (uch : Uchar.t) : number option =
       None
 
 
-let convert_pattern (strpat : string) : (pattern, unit) result =
+let make_pattern (strpat : string) : (pattern, unit) result =
   let open ResultMonad in
   let uchlstraw = InternalText.to_uchar_list (InternalText.of_utf8 strpat) in
   let* (beginningopt, uchlstsub) =
@@ -322,35 +314,8 @@ let convert_pattern (strpat : string) : (pattern, unit) result =
   return (pelst, Normal(numlst))
 
 
-let pattern_decoder : pattern ConfigDecoder.t =
-  let open ConfigDecoder in
-  string >>= fun strpat ->
-  match convert_pattern strpat with
-  | Error(()) -> failure (fun context -> InvalidPatternElement{ context; got = strpat })
-  | Ok(pat) -> succeed pat
-
-
-let hyphenation_config_decoder : hyphenation_config ConfigDecoder.t =
-  let open ConfigDecoder in
-  get "patterns" (list pattern_decoder) >>= fun patterns ->
-  get "exceptions" (list exception_decoder) >>= fun exceptions ->
-  succeed { patterns; exceptions }
-
-
-let main (abspath : abs_path) : (t, config_error) result =
-  let open ResultMonad in
-  let res = AbsPathIo.read_file abspath in
-  match res with
-  | Error(msg) ->
-      err @@ HyphenationFileNotFound(abspath)
-
-  | Ok(s) ->
-      let* hyphconfig =
-        ConfigDecoder.run hyphenation_config_decoder s
-          |> Result.map_error (fun e -> HyphenationFileError(abspath, e))
-      in
-      let pattrie = PatternTrie.make (List.append hyphconfig.exceptions hyphconfig.patterns) in
-      return pattrie
+let construct (patterns : pattern list) (exceptions : exception_entry list) : t =
+  PatternTrie.make (List.append exceptions patterns)
 
 
 let make_fraction fracacc =

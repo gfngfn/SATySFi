@@ -117,5 +117,3 @@ type config_error =
       path    : abs_path;
       message : string;
     }
-  | HyphenationFileNotFound of abs_path
-  | HyphenationFileError    of abs_path * yaml_error
