@@ -1012,31 +1012,6 @@ let error_log_environment (logging_spec : logging_spec) (suspended : unit -> ('a
         NormalLine(s);
       ]
 
-  | MyYojsonUtil.SyntaxError(fname, msg) ->
-      report_error System [
-        NormalLine(Printf.sprintf "in '%s':" fname);
-        NormalLine(msg);
-      ]
-
-  | MyYojsonUtil.MultipleDesignation(rng, key) ->
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine(Printf.sprintf "multiple designation for key '%s'." key);
-      ]
-
-  | Yojson.SafePos.Util.Type_error(msg, (pos, _)) ->
-      let rng = MyYojsonUtil.make_range pos in
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine(msg);
-      ]
-
-  | MyYojsonUtil.MissingRequiredKey(rng, key) ->
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine(Printf.sprintf "missing required key '%s'." key);
-      ]
-
   | Evaluator.EvalError(s)
   | Vm.ExecError(s)
       -> report_error Evaluator [ NormalLine(s); ]
