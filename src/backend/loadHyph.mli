@@ -1,8 +1,7 @@
 
 open MyUtil
 open CharBasis
-
-exception InvalidPatternElement of Range.t
+open ConfigError
 
 type t
 
@@ -12,6 +11,6 @@ type answer =
 
 val empty : t
 
-val main : abs_path -> t
+val main : abs_path -> (t, config_error) result
 
 val lookup : int -> int -> t -> uchar_segment list -> answer

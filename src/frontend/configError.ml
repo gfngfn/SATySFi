@@ -47,6 +47,10 @@ type yaml_error =
       context : YamlDecoder.context;
       got     : string;
     }
+  | InvalidPatternElement of {
+      context : YamlDecoder.context;
+      got     : string;
+    }
 [@@deriving show { with_path = false }]
 
 module YamlError = struct
@@ -113,3 +117,5 @@ type config_error =
       path    : abs_path;
       message : string;
     }
+  | HyphenationFileNotFound of abs_path
+  | HyphenationFileError    of abs_path * yaml_error

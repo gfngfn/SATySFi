@@ -1,11 +1,8 @@
 
 open MyUtil
 open CharBasis
-
-module YS = Yojson.SafePos
-module MYU = MyYojsonUtil
-
-exception InvalidPatternElement of Range.t
+open ConfigError
+open ConfigUtil
 
 type number = int
 
@@ -237,6 +234,12 @@ type t = PatternTrie.t
 let empty = PatternTrie.empty
 
 
+type hyphenation_config = {
+  patterns : pattern list;
+  exceptions : pattern list;
+}
+
+
 (* -- Special marker matches the beginning or ending of a word. -- *)
 let specialmarker_uch = Uchar.of_char '.'
 
@@ -245,22 +248,13 @@ let add_specialmarker pelst =
   (SpecialMarker :: pelst) @ [SpecialMarker]
 
 
-let read_exception_list (json : YS.json) : pattern list =
-  let jsonlst = json |> YS.Util.to_list in
-  jsonlst |> List.fold_left (fun mapacc json ->
-    match json with
-    | (_, `Tuple[json1; json2]) ->
-        let wordfrom = json1 |> YS.Util.to_string in
-        let wfuchlst = InternalText.to_uchar_list (InternalText.of_utf8 wordfrom) in
-        let wfpelst = add_specialmarker (wfuchlst |> List.map (fun uch -> UChar(Uchar.to_int uch))) in
-        let jsonlstto = json2 |> YS.Util.to_list in
-        let fraclstto = jsonlstto |> List.map YS.Util.to_string in
-        Alist.extend mapacc (wfpelst, Exception(fraclstto))
-
-    | _ ->
-        raise (YS.Util.Type_error("Expects pair", json))
-
-  ) Alist.empty |> Alist.to_list
+let exception_decoder : pattern ConfigDecoder.t =
+  let open ConfigDecoder in
+  get "word" string >>= fun wordfrom ->
+  get "fragments" (list string) >>= fun fraclstto ->
+  let wfuchlst = InternalText.to_uchar_list (InternalText.of_utf8 wordfrom) in
+  let wfpelst = add_specialmarker (wfuchlst |> List.map (fun uch -> UChar(Uchar.to_int uch))) in
+  succeed (wfpelst, Exception(fraclstto))
 
 
 let numeric (uch : Uchar.t) : number option =
@@ -273,20 +267,22 @@ let numeric (uch : Uchar.t) : number option =
       None
 
 
-let convert_pattern (rng : Range.t) (strpat : string) : pattern =
+let convert_pattern (strpat : string) : (pattern, unit) result =
+  let open ResultMonad in
   let uchlstraw = InternalText.to_uchar_list (InternalText.of_utf8 strpat) in
-  let (beginningopt, uchlstsub) =
+  let* (beginningopt, uchlstsub) =
     match uchlstraw with
     | [] ->
-        raise (InvalidPatternElement(rng))
+        err ()
 
     | uch0 :: uchtail ->
-        if uch0 = specialmarker_uch then
-          (None, uchlstraw)
-        else
-          match numeric uch0 with
-          | None      -> (Some(0), uchlstraw)
-          | Some(num) -> (Some(num), uchtail)
+        return @@
+          if uch0 = specialmarker_uch then
+            (None, uchlstraw)
+          else
+            match numeric uch0 with
+            | None      -> (Some(0), uchlstraw)
+            | Some(num) -> (Some(num), uchtail)
   in
   let (numlst, uchlst) =
     uchlstsub |> list_fold_adjacent (fun (nacc, uacc) uch _ optnext ->
@@ -323,33 +319,38 @@ let convert_pattern (rng : Range.t) (strpat : string) : pattern =
     | None      -> numlst
     | Some(num) -> num :: numlst
   in
-  (pelst, Normal(numlst))
+  return (pelst, Normal(numlst))
 
 
-let read_pattern_list (json : YS.json) : pattern list =
-  let jsons = json |> YS.Util.to_list  in
-  jsons |> List.map (fun ((pos, _) as json) ->
-    let rng = MYU.make_range pos in
-    convert_pattern rng (YS.Util.to_string json)
-  )
+let pattern_decoder : pattern ConfigDecoder.t =
+  let open ConfigDecoder in
+  string >>= fun strpat ->
+  match convert_pattern strpat with
+  | Error(()) -> failure (fun context -> InvalidPatternElement{ context; got = strpat })
+  | Ok(pat) -> succeed pat
 
 
-let read_assoc (assoc : MYU.assoc) : t =
-  let excplst = assoc |> MYU.find "exceptions" |> read_exception_list in
-  let hyphpatlst = assoc |> MYU.find "patterns" |> read_pattern_list in
-  let pattrie = PatternTrie.make (excplst @ hyphpatlst) in
-  pattrie
+let hyphenation_config_decoder : hyphenation_config ConfigDecoder.t =
+  let open ConfigDecoder in
+  get "patterns" (list pattern_decoder) >>= fun patterns ->
+  get "exceptions" (list exception_decoder) >>= fun exceptions ->
+  succeed { patterns; exceptions }
 
 
-let main (abspath : abs_path) : t =
-  let pathstr = AbsPath.to_string abspath in
-  try
-    let json = YS.from_file ~fname:pathstr pathstr in
-      (* -- may raise 'Sys_error'  -- *)
-    let assoc = json |> MYU.make_assoc in
-    read_assoc assoc
-  with
-  | Yojson.Json_error(msg) -> MYU.syntax_error pathstr msg
+let main (abspath : abs_path) : (t, config_error) result =
+  let open ResultMonad in
+  let res = AbsPathIo.read_file abspath in
+  match res with
+  | Error(msg) ->
+      err @@ HyphenationFileNotFound(abspath)
+
+  | Ok(s) ->
+      let* hyphconfig =
+        ConfigDecoder.run hyphenation_config_decoder s
+          |> Result.map_error (fun e -> HyphenationFileError(abspath, e))
+      in
+      let pattrie = PatternTrie.make (List.append hyphconfig.exceptions hyphconfig.patterns) in
+      return pattrie
 
 
 let make_fraction fracacc =
