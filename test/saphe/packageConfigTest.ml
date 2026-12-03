@@ -19,7 +19,7 @@ registries:
   - name: "default"
     git:
       url: "https://github.com/SATySFi/default-registry"
-      branch: "temp-dev-saphe"
+      branch: "master"
 external_resources:
   - name: "dummy"
     zip:
@@ -81,7 +81,7 @@ let expected1 =
     registry_specs = [
       ("default", GitRegistry{
         url = "https://github.com/SATySFi/default-registry";
-        branch = "temp-dev-saphe";
+        branch = "master";
       });
     ];
     source_dependencies = [];
