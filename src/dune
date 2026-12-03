@@ -28,7 +28,6 @@
   uuseg
   uuseg.string
   yaml
-  yojson-with-position
   uri)
  (preprocess
   (pps ppx_deriving.show)))

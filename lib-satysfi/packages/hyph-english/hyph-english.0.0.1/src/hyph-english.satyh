@@ -3,5 +3,5 @@ module HyphEnglish :> sig
 end = struct
   val hyphenation =
     load-hyphenation-dictionary
-      (here ^ `/../hyph/english.satysfi-hyph`)
+      (here ^ `/../hyph/english.satysfi-hyph.yaml`)
 end

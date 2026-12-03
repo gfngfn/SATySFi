@@ -2,11 +2,6 @@
 open MyUtil
 open CharBasis
 
-module YS = Yojson.SafePos
-module MYU = MyYojsonUtil
-
-exception InvalidPatternElement of Range.t
-
 type number = int
 
 type hyph_rule =
@@ -18,6 +13,9 @@ type pattern_element =
   | UChar of int
 
 type pattern = (pattern_element list) * hyph_rule
+
+(* For the interface: *)
+type exception_entry = pattern
 
 type match_result =
   | MatchNormal    of (number * number list) list
@@ -245,22 +243,10 @@ let add_specialmarker pelst =
   (SpecialMarker :: pelst) @ [SpecialMarker]
 
 
-let read_exception_list (json : YS.json) : pattern list =
-  let jsonlst = json |> YS.Util.to_list in
-  jsonlst |> List.fold_left (fun mapacc json ->
-    match json with
-    | (_, `Tuple[json1; json2]) ->
-        let wordfrom = json1 |> YS.Util.to_string in
-        let wfuchlst = InternalText.to_uchar_list (InternalText.of_utf8 wordfrom) in
-        let wfpelst = add_specialmarker (wfuchlst |> List.map (fun uch -> UChar(Uchar.to_int uch))) in
-        let jsonlstto = json2 |> YS.Util.to_list in
-        let fraclstto = jsonlstto |> List.map YS.Util.to_string in
-        Alist.extend mapacc (wfpelst, Exception(fraclstto))
-
-    | _ ->
-        raise (YS.Util.Type_error("Expects pair", json))
-
-  ) Alist.empty |> Alist.to_list
+let make_exception (word : string) (fragments : string list) : exception_entry =
+  let uchs = InternalText.to_uchar_list (InternalText.of_utf8 word) in
+  let pes = add_specialmarker (uchs |> List.map (fun uch -> UChar(Uchar.to_int uch))) in
+  (pes, Exception(fragments))
 
 
 let numeric (uch : Uchar.t) : number option =
@@ -273,20 +259,22 @@ let numeric (uch : Uchar.t) : number option =
       None
 
 
-let convert_pattern (rng : Range.t) (strpat : string) : pattern =
+let make_pattern (strpat : string) : (pattern, unit) result =
+  let open ResultMonad in
   let uchlstraw = InternalText.to_uchar_list (InternalText.of_utf8 strpat) in
-  let (beginningopt, uchlstsub) =
+  let* (beginningopt, uchlstsub) =
     match uchlstraw with
     | [] ->
-        raise (InvalidPatternElement(rng))
+        err ()
 
     | uch0 :: uchtail ->
-        if uch0 = specialmarker_uch then
-          (None, uchlstraw)
-        else
-          match numeric uch0 with
-          | None      -> (Some(0), uchlstraw)
-          | Some(num) -> (Some(num), uchtail)
+        return @@
+          if uch0 = specialmarker_uch then
+            (None, uchlstraw)
+          else
+            match numeric uch0 with
+            | None      -> (Some(0), uchlstraw)
+            | Some(num) -> (Some(num), uchtail)
   in
   let (numlst, uchlst) =
     uchlstsub |> list_fold_adjacent (fun (nacc, uacc) uch _ optnext ->
@@ -323,33 +311,11 @@ let convert_pattern (rng : Range.t) (strpat : string) : pattern =
     | None      -> numlst
     | Some(num) -> num :: numlst
   in
-  (pelst, Normal(numlst))
+  return (pelst, Normal(numlst))
 
 
-let read_pattern_list (json : YS.json) : pattern list =
-  let jsons = json |> YS.Util.to_list  in
-  jsons |> List.map (fun ((pos, _) as json) ->
-    let rng = MYU.make_range pos in
-    convert_pattern rng (YS.Util.to_string json)
-  )
-
-
-let read_assoc (assoc : MYU.assoc) : t =
-  let excplst = assoc |> MYU.find "exceptions" |> read_exception_list in
-  let hyphpatlst = assoc |> MYU.find "patterns" |> read_pattern_list in
-  let pattrie = PatternTrie.make (excplst @ hyphpatlst) in
-  pattrie
-
-
-let main (abspath : abs_path) : t =
-  let pathstr = AbsPath.to_string abspath in
-  try
-    let json = YS.from_file ~fname:pathstr pathstr in
-      (* -- may raise 'Sys_error'  -- *)
-    let assoc = json |> MYU.make_assoc in
-    read_assoc assoc
-  with
-  | Yojson.Json_error(msg) -> MYU.syntax_error pathstr msg
+let construct (patterns : pattern list) (exceptions : exception_entry list) : t =
+  PatternTrie.make (List.append exceptions patterns)
 
 
 let make_fraction fracacc =

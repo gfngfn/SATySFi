@@ -148,9 +148,16 @@ Context({ ctx with hyphen_dictionary = hyph; }, ctxsub)
         ]
         ~is_pdf_mode_primitive:true
         ~code:{|
+let open HyphenationConfig in
 let abspath_hyph = validate_as_abs_path abspathstr_hyph in
-let hyph = LoadHyph.main abspath_hyph in
-BaseConstant(BCHyphenation(hyph))
+let res = HyphenationConfig.load abspath_hyph in
+match res with
+| Ok(hyphconfig) ->
+    let hyph = LoadHyph.construct hyphconfig.patterns hyphconfig.exceptions in
+    BaseConstant(BCHyphenation(hyph))
+| Error(errmsg) ->
+    (* TODO: make this less ad-hoc *)
+    report_dynamic_error (Printf.sprintf "load-hyphenation-dictionary: %s" errmsg)
 |}
     ; inst "PrimitiveSetUnicodeCharDatabase"
         ~name:"set-unicode-char-database"

@@ -106,8 +106,6 @@
    (and
     (>= 3.2.0)
     (< 4.0)))
-  (yojson-with-position
-   (= 1.4.2+satysfi))
   (0install-solver
    (and
     (>= 2.18)

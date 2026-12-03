@@ -47,6 +47,10 @@ type yaml_error =
       context : YamlDecoder.context;
       got     : string;
     }
+  | InvalidPatternElement of {
+      context : YamlDecoder.context;
+      got     : string;
+    }
 [@@deriving show { with_path = false }]
 
 module YamlError = struct

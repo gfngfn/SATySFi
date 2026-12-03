@@ -671,6 +671,9 @@ let make_yaml_error_message : yaml_error -> line list = function
   | NotARelativePath{ context = yctx; got = s } ->
       [ NormalLine(Printf.sprintf "not a relative path: '%s' %s" s (show_yaml_context yctx)) ]
 
+  | InvalidPatternElement{ context = yctx; got = s } ->
+      [ NormalLine(Printf.sprintf "invalid string for hyphenation pattern: '%s' %s" s (show_yaml_context yctx)) ]
+
 
 let make_config_error_message (logging_spec : logging_spec) : config_error -> string = function
   | UnexpectedExtension(ext) ->
@@ -960,12 +963,6 @@ let error_log_environment (logging_spec : logging_spec) (suspended : unit -> ('a
   try
     suspended ()
   with
-  | LoadHyph.InvalidPatternElement(rng) ->
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine("invalid string for hyphenation pattern.");
-      ]
-
   | HorzBox.FontIsNotSet{ raw; normalized } ->
       report_error Interface [
         NormalLine("font is not set;");
@@ -1013,31 +1010,6 @@ let error_log_environment (logging_spec : logging_spec) (suspended : unit -> ('a
       report_error Lexer [
         NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
         NormalLine(s);
-      ]
-
-  | MyYojsonUtil.SyntaxError(fname, msg) ->
-      report_error System [
-        NormalLine(Printf.sprintf "in '%s':" fname);
-        NormalLine(msg);
-      ]
-
-  | MyYojsonUtil.MultipleDesignation(rng, key) ->
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine(Printf.sprintf "multiple designation for key '%s'." key);
-      ]
-
-  | Yojson.SafePos.Util.Type_error(msg, (pos, _)) ->
-      let rng = MyYojsonUtil.make_range pos in
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine(msg);
-      ]
-
-  | MyYojsonUtil.MissingRequiredKey(rng, key) ->
-      report_error System [
-        NormalLine(Printf.sprintf "at %s:" (Range.to_string rng));
-        NormalLine(Printf.sprintf "missing required key '%s'." key);
       ]
 
   | Evaluator.EvalError(s)
