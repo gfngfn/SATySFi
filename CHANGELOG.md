@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](http://keepachangelog.com/en/1.0.0/), and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+## Fixed
+- Upgrade `otfed` to `0.3.4` ([PR\#476](https://github.com/gfngfn/SATySFi/pull/476), which was driven by some bugfixes on `otfed` by `yoshihiro503`).
+- Improve hyphenation pattern matching ([PR\#179](https://github.com/gfngfn/SATySFi/pull/179) by `matsud224`).
+- Some CI- or build-related issues were fixed by `smorimoto`, `nsfisis`, and `mityu`.
 
 ## [0.0.11] - 2024-02-05
 ### Fixed
