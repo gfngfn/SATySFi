@@ -4,7 +4,7 @@ SATYSFI=satysfi
 SAPHE=saphe
 BINDIR=$(PREFIX)/bin
 
-.PHONY: all test test-packages promote-package-locks update-ci-cache clean install uninstall
+.PHONY: all test test-packages promote-package-locks promote-integration-test-locks update-ci-cache clean install uninstall
 
 all:
 	dune build
@@ -17,6 +17,11 @@ test-packages:
 
 promote-package-locks:
 	./promote-lock-of-packages.sh
+
+promote-integration-test-locks:
+	(cd demo; make promote)
+	(cd doc; make promote)
+	(cd tests; make promote)
 
 update-ci-cache:
 	./update-default-registry-commit-hash-file.sh
