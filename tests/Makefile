@@ -32,7 +32,10 @@ DOC_TARGETS = \
 LIB_TARGETS = \
 	$(INIT_LIB)/$(INTERMED_DIR)/satysfi-deps.yaml \
 
-EXPECTED_LOCKS = $(DOC_TARGETS:.pdf=.saphe.lock.yaml.expected)
+EXPECTED_LOCKS = \
+	$(DOC_TARGETS:.pdf=.saphe.lock.yaml.expected) \
+	$(INIT_DOC_DIR)/$(INIT_DOC_BASE).saphe.lock.yaml.expected \
+	$(INIT_MD_DIR)/$(INIT_MD_BASE).saphe.lock.yaml.expected
 
 SAPHE ?= saphe
 
@@ -55,6 +58,13 @@ SAPHE ?= saphe
 # Promote a lock file to the corresponding expected lock file:
 %.saphe.lock.yaml.expected: %.saphe.lock.yaml
 	cp $*.saphe.lock.yaml $*.saphe.lock.yaml.expected
+
+# Promote a lock file for `saphe init`:
+$(INIT_DOC_DIR)/$(INIT_DOC_BASE).saphe.lock.yaml.expected: $(INIT_DOC_DIR)/$(INIT_DOC_BASE).saphe.yaml
+	cp $< $@
+
+$(INIT_MD_DIR)/$(INIT_MD_BASE).saphe.lock.yaml.expected: $(INIT_MD_DIR)/$(INIT_MD_BASE).saphe.yaml
+	cp $< $@
 
 # Entrypoint for typesetting documents:
 all:: $(DOC_TARGETS) $(LIB_TARGETS)

@@ -36,7 +36,7 @@ registries:
   - name: "default"
     git:
       url: "https://github.com/SATySFi/default-registry"
-      branch: "temp-dev-saphe"
+      branch: "master"
 contents:
   document: {}
 dependencies:
@@ -59,7 +59,7 @@ registries:
   - name: "default"
     git:
       url: "https://github.com/SATySFi/default-registry"
-      branch: "temp-dev-saphe"
+      branch: "master"
 contents:
   document: {}
 dependencies:
@@ -83,7 +83,7 @@ registries:
   - name: "default"
     git:
       url: "https://github.com/SATySFi/default-registry"
-      branch: "temp-dev-saphe"
+      branch: "master"
 contents:
   library:
     main_module: "Calc"
