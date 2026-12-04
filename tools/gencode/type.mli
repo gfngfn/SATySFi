@@ -26,14 +26,15 @@ val tLN         : t
 val tS          : t
 val tIT         : t
 val tBT         : t
+val tMT         : t
 val tIB         : t
 val tBB         : t
+val tMB         : t
 val tCTX        : t
 val tTCTX       : t
 val tPATH       : t
 val tPRP        : t
 val tDOC        : t
-val tMATH       : t
 val tGR         : t
 val tIMG        : t
 val tRE         : t
@@ -55,12 +56,15 @@ val tPAGECONTF  : t
 val tPAGEPARTSF : t
 val tPADS       : t
 val tDECOSET    : t
-val tFONT       : t
+val tFONTKEY    : t
+val tFONTWR     : t
 val tDECO       : t
 val tIGR        : t
 val tIGRO       : t
 val tDASH       : t
 val tDOCINFODIC : t
+val tHYPH       : t
+val tUCD        : t
 
 val tPROD : t list -> t
 

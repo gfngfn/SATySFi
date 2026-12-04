@@ -1,9 +1,24 @@
-let id x = x
+use package FontJunicode
+use package FontIpaEx
+use package FontLatinModernMath
 
-let s = arabic (id 1) ^ `,` ^ (id `s`)
+let font-latin-roman = (FontJunicode.normal, 1., 0.) in
+let font-cjk-mincho = (FontIpaEx.mincho, 0.88, 0.) in
 
-let-inline ctx \math = embed-math ctx
-let ctx = get-initial-context 400pt (command \math)
-let pagecontf _ = (| text-origin = (20pt, 20pt); text-height = 600pt; |)
-let pagepartsf _ = (| header-origin = (0pt, 0pt); header-content = block-nil; footer-origin = (0pt, 0pt); footer-content = block-nil; |)
-in page-break A4Paper pagecontf pagepartsf (line-break true true ctx ((read-inline ctx (embed-string s)) ++ inline-fil))
+let id x = x in
+
+let s = arabic (id 1) ^ `,` ^ (id `s`) in
+
+let inline ctx \math m = embed-math ctx (read-math ctx m) in
+let ctx =
+  get-initial-context 400pt (command \math)
+    |> set-font Kana           font-cjk-mincho
+    |> set-font HanIdeographic font-cjk-mincho
+    |> set-font Latin          font-latin-roman
+    |> set-font OtherScript    font-latin-roman
+    |> set-math-font FontLatinModernMath.main
+in
+let paper-size = (210mm, 297mm) in %A4
+let pagecontf _ = (| text-origin = (20pt, 20pt), text-height = 600pt, |) in
+let pagepartsf _ = (| header-origin = (0pt, 0pt), header-content = block-nil, footer-origin = (0pt, 0pt), footer-content = block-nil, |) in
+page-break paper-size pagecontf pagepartsf (line-break true true ctx ((read-inline ctx (embed-string s)) ++ inline-fil))

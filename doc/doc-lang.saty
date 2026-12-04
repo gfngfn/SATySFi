@@ -1,37 +1,37 @@
-% -*- coding: utf-8 -*-
-@require: stdja
-@import: local-math
+use package open Stdlib
+use package open Stdlib.Logo
+use package open StdJa
+use package open Math
+use open LocalMath of `local-math`
 
-StdJa.document (|
-  title = {\SATySFi;言語仕様};
-  author = {Takashi SUWA};
-  show-title = true;
-  show-toc = false;
+document (|
+  title = {\SATySFi;言語仕様},
+  author = {Takashi SUWA},
 |) '<
-  +section {構文} <
-    +p {
+  +section{構文}<
+    +p{
       \SATySFi;の構文は以下のように定義されている：
     }
-    +p {
+    +p{
       ${
         \BNF{\patp}![
-          ${\varx};
-          ${\wildcard};
-          ${\cstc};
-          ${\patas{\patp}{\varx}};
-          ${\constrapp{\constrC}{\patp}};
-          ${\tuple![${\patp}; ${\ldots}; ${\patp}]}
+          ${\varx},
+          ${\wildcard},
+          ${\cstc},
+          ${\patas{\patp}{\varx}},
+          ${\constrapp{\constrC}{\patp}},
+          ${\tuple![${\patp}, ${\ldots}, ${\patp}]},
         ]
       }
     }
-    +p {
+    +p{
       ${
         \BNF{\valv}![
-          ${\cstc};
-          ${\exprfunc{\patsP}};
-          ${\exprabsI{\varx}{\expre}};
-          ${\exprabsB{\varx}{\expre}};
-          ${\valB{\bt}};
+          ${\cstc},
+          ${\exprfunc{\patsP}},
+          ${\exprabsI{\varx}{\expre}},
+          ${\exprabsB{\varx}{\expre}},
+          ${\valB{\bt}},
         ]
       }
     }
