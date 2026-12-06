@@ -30,20 +30,20 @@ locks:
     version: 0.0.1
 - name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.math.0.0.1
   dependencies:
-  - name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.1
+  - name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.2
     used_as: Stdlib
   test_only: false
   registered:
     registry_hash_value: 387c0af0ca81e2c07b9e6d48f0e938f7
     package_name: math
     version: 0.0.1
-- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.1
+- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.2
   dependencies: []
   test_only: false
   registered:
     registry_hash_value: 387c0af0ca81e2c07b9e6d48f0e938f7
     package_name: stdlib
-    version: 0.0.1
+    version: 0.0.2
 dependencies:
 - name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.font-ipa-ex.0.0.1
   used_as: FontIpaEx
@@ -55,6 +55,6 @@ dependencies:
   used_as: FontLatinModernMath
 - name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.math.0.0.1
   used_as: Math
-- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.1
+- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.2
   used_as: Stdlib
 test_dependencies: []

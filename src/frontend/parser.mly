@@ -323,9 +323,10 @@
 %type<Types.untyped_abstract_tree> inline_single
 %type<Types.untyped_abstract_tree> block
 %type<Types.untyped_block_text_element> block_elem
-%type<Range.t * Types.untyped_command_argument list> cmd_args_text
-%type<Types.untyped_command_argument> cmd_arg_text
-%type<Types.untyped_command_argument> cmd_arg_expr
+%type<Range.t * Types.untyped_command_argument list> cmd_args
+%type<Range.t * Types.untyped_abstract_tree list> cmd_args_text
+%type<Types.untyped_abstract_tree> cmd_arg_text
+%type<Types.untyped_abstract_tree> cmd_arg_expr
 %type<Types.untyped_abstract_tree> math
 %type<Types.untyped_abstract_tree> math_single
 %type<Range.t * (bool * Types.untyped_math_text_element list)> math_group
@@ -1229,12 +1230,11 @@ inline_elems:
   |   { [] }
 ;
 inline_elem_cmd:
-  | icmd=backslash_cmd; nargs=list(cmd_arg_expr); rsargs=cmd_args_text
+  | icmd=backslash_cmd; rargs=cmd_args
       {
         let (rng_cs, modidents, cs) = icmd in
         let utast_cmd = (rng_cs, UTContentOf(modidents, cs)) in
-        let (rng_last, sargs) = rsargs in
-        let args = List.append nargs sargs in
+        let (rng_last, args) = rargs in
         make_standard (Tok rng_cs) (Tok rng_last) (UTInlineTextApplyCommand(utast_cmd, args))
       }
 
@@ -1282,12 +1282,11 @@ block:
       { (make_range_from_list belems, UTBlockText(belems)) }
 ;
 block_elem:
-  | bcmd=plus_cmd; nargs=list(cmd_arg_expr); rsargs=cmd_args_text
+  | bcmd=plus_cmd; rargs=cmd_args
       {
         let (rng_cs, modidents, cs) = bcmd in
-        let (rng_last, sargs) = rsargs in
+        let (rng_last, args) = rargs in
         let utast_cmd = (rng_cs, UTContentOf(modidents, cs)) in
-        let args = List.append nargs sargs in
         make_standard (Tok rng_cs) (Tok rng_last) (UTBlockTextApplyCommand(utast_cmd, args))
       }
   | bmacro_raw=PLUS_MACRO; macargsraw=macroargs {
@@ -1444,8 +1443,8 @@ math_cmd_arg:
       { UTCommandArg(mnopts, make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
   | mnopts=expr_opts; tokL=L_BLOCK_TEXT; utast=block; tokR=R_BLOCK_TEXT
       { UTCommandArg(mnopts, make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
-  | utcmdarg=cmd_arg_expr
-      { utcmdarg }
+  | mnopts=expr_opts; utast=cmd_arg_expr
+      { UTCommandArg(mnopts, utast) }
 ;
 
 macroargs:
@@ -1455,15 +1454,39 @@ macronarg:
   | L_PAREN; expr=expr_bot; R_PAREN              { UTLateMacroArg(expr) }
   | EXACT_TILDE; L_PAREN; expr=expr_bot; R_PAREN { UTEarlyMacroArg(expr) }
 ;
+cmd_args:
+  | rng_last=SEMICOLON
+     { (rng_last, []) }
+  | mnopts=expr_opts; utasts1=nonempty_list(cmd_arg_expr); sargs=cmd_args_text
+     {
+       let (rng_last, utasts2) = sargs in
+       let utasts = List.append utasts1 utasts2 in
+       let (utast0, utasts_rest) =
+         match utasts with
+         | utast0 :: utasts_rest -> (utast0, utasts_rest)
+         | _                     -> assert false
+       in
+       (rng_last, UTCommandArg(mnopts, utast0) :: List.map (fun utast -> UTCommandArg([], utast)) utasts_rest)
+     }
+  | mnopts=expr_opts; utasts=nonempty_list(cmd_arg_text)
+     {
+       let (utast0, utasts_rest, rng_last) =
+         match (utasts, List.rev utasts) with
+         | (utast0 :: utasts_rest, (rng_last, _) :: _) -> (utast0, utasts_rest, rng_last)
+         | _                                           -> assert false
+       in
+       (rng_last, UTCommandArg(mnopts, utast0) :: List.map (fun utast -> UTCommandArg([], utast)) utasts_rest)
+     }
+;
 cmd_arg_expr:
-  | mnopts=expr_opts; tokL=L_PAREN; utast=expr; tokR=R_PAREN
-      { UTCommandArg(mnopts, make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
-  | mnopts=expr_opts; tokL=L_PAREN; tokR=R_PAREN
-      { UTCommandArg(mnopts, make_standard (Tok tokL) (Tok tokR) UTUnitConstant) }
-  | mnopts=expr_opts; utast=expr_bot_record
-      { UTCommandArg(mnopts, utast) }
-  | mnopts=expr_opts; utast=expr_bot_list
-      { UTCommandArg(mnopts, utast) }
+  | tokL=L_PAREN; utast=expr; tokR=R_PAREN
+      { make_standard (Tok tokL) (Tok tokR) (extract_main utast) }
+  | tokL=L_PAREN; tokR=R_PAREN
+      { make_standard (Tok tokL) (Tok tokR) UTUnitConstant }
+  | utast=expr_bot_record
+      { utast }
+  | utast=expr_bot_list
+      { utast }
 ;
 expr_opts:
   | QUESTION; L_PAREN; mnopts=optterm_nonempty_list(COMMA, expr_opt_entry); R_PAREN
@@ -1477,21 +1500,21 @@ expr_opt_entry:
 cmd_args_text:
   | rng=SEMICOLON
       { (rng, []) }
-  | sargs=nonempty_list(cmd_arg_text)
+  | utasts=nonempty_list(cmd_arg_text)
       {
         let rng =
-          match List.rev sargs with
-          | []                             -> assert false
-          | UTCommandArg(_, (rng, _)) :: _ -> rng
+          match List.rev utasts with
+          | []            -> assert false
+          | (rng, _) :: _ -> rng
         in
-        (rng, sargs)
+        (rng, utasts)
       }
 ;
 cmd_arg_text:
   | tokL=L_BLOCK_TEXT; utast=block; tokR=R_BLOCK_TEXT
-      { UTCommandArg([], make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
+      { make_standard (Tok tokL) (Tok tokR) (extract_main utast) }
   | tokL=L_INLINE_TEXT; utast=inline; tokR=R_INLINE_TEXT
-      { UTCommandArg([], make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
+      { make_standard (Tok tokL) (Tok tokR) (extract_main utast) }
 ;
 backslash_cmd:
   | cs=BACKSLASH_CMD
