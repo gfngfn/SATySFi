@@ -1455,6 +1455,8 @@ macronarg:
   | EXACT_TILDE; L_PAREN; expr=expr_bot; R_PAREN { UTEarlyMacroArg(expr) }
 ;
 cmd_args:
+  | rng_last=SEMICOLON
+     { (rng_last, []) }
   | mnopts=expr_opts; utasts1=nonempty_list(cmd_arg_expr); sargs=cmd_args_text
      {
        let (rng_last, utasts2) = sargs in
