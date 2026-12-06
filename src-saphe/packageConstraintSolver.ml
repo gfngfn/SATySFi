@@ -487,6 +487,22 @@ let solve (context : package_context) (dependencies_with_flags : (dependency_fla
         let (locked_dependency_acc, graph) =
           dependencies |> List.fold_left (fun (locked_dependency_acc, graph) dep ->
             let Dependency{ role = role_dep; used_as; _ } = dep in
+            let add_dependency lock_dep =
+              let locked_dependency =
+                {
+                  depended_lock      = lock_dep;
+                  dependency_used_as = used_as;
+                }
+              in
+              let locked_dependency_acc = Alist.extend locked_dependency_acc locked_dependency in
+              let vertex_dep =
+                match lock_to_vertex_map |> LockMap.find_opt lock_dep with
+                | None    -> assert false
+                | Some(v) -> v
+              in
+              let graph = graph |> LockDependencyGraph.add_edge ~from:vertex ~to_:vertex_dep in
+              (locked_dependency_acc, graph)
+            in
             match role_dep with
             | TargetRole(_) ->
                 (locked_dependency_acc, graph)
@@ -500,15 +516,7 @@ let solve (context : package_context) (dependencies_with_flags : (dependency_fla
                   | Some(LocalFixedImpl{ absolute_path; _ }) ->
                       Lock.LocalFixed{ absolute_path }
                 in
-                let locked_dependency =
-                  {
-                    depended_lock      = lock_dep;
-                    dependency_used_as = used_as;
-                  }
-                in
-                let locked_dependency_acc = Alist.extend locked_dependency_acc locked_dependency in
-                (locked_dependency_acc, graph)
-                  (* TODO: reconsider this *)
+                add_dependency lock_dep
 
             | RegisteredRole{ registered_package_id = registered_package_id_dep; _ } ->
                 let lock_dep =
@@ -522,20 +530,7 @@ let solve (context : package_context) (dependencies_with_flags : (dependency_fla
                         locked_version        = version_dep;
                       }
                 in
-                let locked_dependency =
-                  {
-                    depended_lock      = lock_dep;
-                    dependency_used_as = used_as;
-                  }
-                in
-                let locked_dependency_acc = Alist.extend locked_dependency_acc locked_dependency in
-                let vertex_dep =
-                  match lock_to_vertex_map |> LockMap.find_opt lock_dep with
-                  | None    -> assert false
-                  | Some(v) -> v
-                in
-                let graph = graph |> LockDependencyGraph.add_edge ~from:vertex ~to_:vertex_dep in
-                (locked_dependency_acc, graph)
+                add_dependency lock_dep
 
           ) (Alist.empty, graph)
         in

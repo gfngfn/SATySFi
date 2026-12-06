@@ -334,6 +334,37 @@ let solve_test_5 () =
   check package_context dependencies_with_flags expected
 
 
+let solve_test_6 () =
+  let parent = "/local/parent" in
+  let child = "/local/child" in
+  let local_fixed_dependencies =
+    make_local_fixed_dependencies [
+      (parent, [ make_local_fixed_dependency ~used_as:"Child" child ]);
+      (child, []);
+    ]
+  in
+  let registered_package_impls = RegisteredPackageIdMap.empty in
+  let package_context = { language_version; local_fixed_dependencies; registered_package_impls } in
+  let dependency = make_local_fixed_dependency ~used_as:"Parent" parent in
+  let locked_child =
+    {
+      depended_lock      = Lock.LocalFixed{ absolute_path = AbsPath.of_string_exn child };
+      dependency_used_as = "Child";
+    }
+  in
+  let parent_solution = make_local_fixed_solution parent [locked_child] in
+  check package_context [(SourceDependency, dependency)]
+    (Some([
+      make_local_fixed_solution child [];
+      { parent_solution with explicitly_depended = Some("Parent") };
+    ]));
+  check package_context [(TestOnlyDependency, dependency)]
+    (Some([
+      make_local_fixed_solution ~test_only:true child [];
+      { parent_solution with used_in_test_only = true; explicitly_test_depended = Some("Parent") };
+    ]))
+
+
 let test_cases =
   Alcotest.[
     test_case "solve 1 (basic)" `Quick solve_test_1;
@@ -341,4 +372,5 @@ let test_cases =
     test_case "solve 3 (local fixed dependencies)" `Quick solve_test_3;
     test_case "solve 4 (external registries)" `Quick solve_test_4;
     test_case "solve 5 (packages of the same name from different registries)" `Quick solve_test_5;
+    test_case "solve 6 (transitive local fixed dependencies)" `Quick solve_test_6;
   ]
