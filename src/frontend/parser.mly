@@ -324,7 +324,7 @@
 %type<Types.untyped_abstract_tree> block
 %type<Types.untyped_block_text_element> block_elem
 %type<Range.t * Types.untyped_command_argument list> cmd_args_text
-%type<Types.untyped_command_argument> cmd_arg_text
+%type<Types.untyped_abstract_tree> cmd_arg_text
 %type<Types.untyped_command_argument> cmd_arg_expr
 %type<Types.untyped_abstract_tree> math
 %type<Types.untyped_abstract_tree> math_single
@@ -1477,21 +1477,30 @@ expr_opt_entry:
 cmd_args_text:
   | rng=SEMICOLON
       { (rng, []) }
+  | mnopts=expr_opts; sargs=nonempty_list(cmd_arg_text)
+      {
+        let (sarg0, sargs_rest, rng) =
+          match (sargs, List.rev sargs) with
+          | (sarg0 :: sargs_rest, (rng, _) :: _) -> (sarg0, sargs_rest, rng)
+          | _                                    -> assert false
+        in
+        (rng, UTCommandArg(mnopts, sarg0) :: (sargs_rest |> List.map (fun sarg -> UTCommandArg([], sarg))))
+      }
   | sargs=nonempty_list(cmd_arg_text)
       {
         let rng =
           match List.rev sargs with
-          | []                             -> assert false
-          | UTCommandArg(_, (rng, _)) :: _ -> rng
+          | []            -> assert false
+          | (rng, _) :: _ -> rng
         in
-        (rng, sargs)
+        (rng, sargs |> List.map (fun sarg -> UTCommandArg([], sarg)))
       }
 ;
 cmd_arg_text:
   | tokL=L_BLOCK_TEXT; utast=block; tokR=R_BLOCK_TEXT
-      { UTCommandArg([], make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
+      { make_standard (Tok tokL) (Tok tokR) (extract_main utast) }
   | tokL=L_INLINE_TEXT; utast=inline; tokR=R_INLINE_TEXT
-      { UTCommandArg([], make_standard (Tok tokL) (Tok tokR) (extract_main utast)) }
+      { make_standard (Tok tokL) (Tok tokR) (extract_main utast) }
 ;
 backslash_cmd:
   | cs=BACKSLASH_CMD
