@@ -330,8 +330,8 @@
 %type<Types.untyped_abstract_tree> math
 %type<Types.untyped_abstract_tree> math_single
 %type<Range.t * (bool * Types.untyped_math_text_element list)> math_group
-%type<Types.untyped_math_text_element> math_elem
-%type<Range.t * Types.untyped_math_text_base> math_bot
+%type<Types.untyped_math_text_element list> math_elem
+%type<(Range.t * Types.untyped_math_text_base) list * (Range.t * Types.untyped_math_text_base)> math_bot
 %type<Range.t * (Types.module_name Types.ranged) list * Types.command_name Types.ranged> backslash_cmd
 %type<Range.t * (Types.module_name Types.ranged) list * Types.command_name Types.ranged> plus_cmd
 
@@ -1314,8 +1314,9 @@ math:
       { utast }
 ;
 math_single:
-  | utmes=list(math_elem)
+  | utmess=list(math_elem)
       {
+        let utmes = List.concat utmess in
         let rng =
           match (utmes, List.rev utmes) with
           | ([], [])                         -> Range.dummy "empty-math"
@@ -1327,87 +1328,124 @@ math_single:
 ;
 math_elem:
   (* a: *)
-  | bot=math_bot
+  | mbot=math_bot
       {
-        let (range, base) = bot in
-        base |> make_math_element ~range
+        let (bots_init, bot_last) = mbot in
+        let bots = List.append bots_init [ bot_last ] in
+        bots |> List.map (fun (range, base) -> make_math_element ~range base)
       }
   (* a^p: *)
-  | bot=math_bot; SUPERSCRIPT; rsup=math_group
+  | mbot=math_bot; SUPERSCRIPT; rsup=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (rngR, sup) = rsup in
-        base |> make_math_element ~sup ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~sup ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a_b: *)
-  | bot=math_bot; SUBSCRIPT; rsub=math_group
+  | mbot=math_bot; SUBSCRIPT; rsub=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (rngR, sub) = rsub in
-        base |> make_math_element ~sub ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~sub ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a_b^p: *)
-  | bot=math_bot; SUBSCRIPT; rsub=math_group; SUPERSCRIPT; rsup=math_group
+  | mbot=math_bot; SUBSCRIPT; rsub=math_group; SUPERSCRIPT; rsup=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (_, sub) = rsub in
         let (rngR, sup) = rsup in
-        base |> make_math_element ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a^p_b: *)
-  | bot=math_bot; SUPERSCRIPT; rsup=math_group; SUBSCRIPT; rsub=math_group
+  | mbot=math_bot; SUPERSCRIPT; rsup=math_group; SUBSCRIPT; rsub=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (_, sup) = rsup in
         let (rngR, sub) = rsub in
-        base |> make_math_element ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a': *)
-  | bot=math_bot; prime=PRIMES
+  | mbot=math_bot; prime=PRIMES
       {
-        let (rngL, base) = bot in
-        base |> make_math_element ~prime ~range:(make_range (Tok rngL) (Ranged prime))
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~prime ~range:(make_range (Tok rngL) (Ranged prime)) ]
       }
   (* a'^p: *)
-  | bot=math_bot; prime=PRIMES; SUPERSCRIPT; rsup=math_group
+  | mbot=math_bot; prime=PRIMES; SUPERSCRIPT; rsup=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (rngR, sup) = rsup in
-        base |> make_math_element ~prime ~sup ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~prime ~sup ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a'_b: *)
-  | bot=math_bot; prime=PRIMES; SUBSCRIPT; rsub=math_group
+  | mbot=math_bot; prime=PRIMES; SUBSCRIPT; rsub=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (rngR, sub) = rsub in
-        base |> make_math_element ~prime ~sub ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~prime ~sub ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a'_b^p: *)
-  | bot=math_bot; prime=PRIMES; SUBSCRIPT; rsub=math_group; SUPERSCRIPT; rsup=math_group
+  | mbot=math_bot; prime=PRIMES; SUBSCRIPT; rsub=math_group; SUPERSCRIPT; rsup=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (_, sub) = rsub in
         let (rngR, sup) = rsup in
-        base |> make_math_element ~prime ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~prime ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
   (* a'^p_b: *)
-  | bot=math_bot; prime=PRIMES; SUPERSCRIPT; rsup=math_group; SUBSCRIPT; rsub=math_group
+  | mbot=math_bot; prime=PRIMES; SUPERSCRIPT; rsup=math_group; SUBSCRIPT; rsub=math_group
       {
-        let (rngL, base) = bot in
+        let (bots_init, bot_last) = mbot in
+        let (rngL, base_last) = bot_last in
         let (_, sup) = rsup in
         let (rngR, sub) = rsub in
-        base |> make_math_element ~prime ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR))
+        List.append
+          (bots_init |> List.map (fun (range, base) -> make_math_element ~range base))
+          [ base_last |> make_math_element ~prime ~sub ~sup ~range:(make_range (Tok rngL) (Tok rngR)) ]
       }
 ;
 math_group:
-  | tokL=L_MATH_TEXT; utmes=list(math_elem); tokR=R_MATH_TEXT
+  | tokL=L_MATH_TEXT; utmess=list(math_elem); tokR=R_MATH_TEXT
       {
+        let utmes = List.concat utmess in
         (make_range (Tok tokL) (Tok tokR), (true, utmes))
       }
-  | bot=math_bot
+  | mbot=math_bot
       {
-        let (range, base) = bot in
-        (range, (false, [ make_math_element ~range base ]))
+        let (bots_init, bot_last) = mbot in
+        let bots = List.append bots_init [ bot_last ] in
+        let (rngR, _) = bot_last in
+        let rngL =
+          match bots_init with
+          | []            -> rngR
+          | (rng, _) :: _ -> rng
+        in
+        let rng = make_range (Tok rngL) (Tok rngR) in
+        (rng, (false, bots |> List.map (fun (range, base) -> make_math_element ~range base)))
       }
 ;
 math_bot:
@@ -1415,9 +1453,13 @@ math_bot:
       {
         let (rng, s) = tok in
         let uchs = InternalText.to_uchar_list (InternalText.of_utf8 s) in
-        match uchs with
-        | [ uch ] -> (rng, UTMathTextChar(uch))
-        | _       -> failwith (Printf.sprintf "TODO: MATHCHARS (\"%s\", %s)" s (Range.to_string rng))
+        let (uchs_init, uch_last) =
+          match List.rev uchs with
+          | uch_last :: uchs_init_rev -> (List.rev uchs_init_rev, uch_last)
+          | []                        -> assert false
+        in
+        (uchs_init |> List.map (fun uch -> (rng, UTMathTextChar(uch))), (rng, UTMathTextChar(uch_last)))
+        (* TODO: give better ranges *)
       }
   | mcmd=backslash_cmd; args=list(math_cmd_arg)
       {
@@ -1428,12 +1470,12 @@ math_bot:
           | UTCommandArg(_, (rng, _)) :: _ -> rng
         in
         let utast_cmd = (rng_cs, UTContentOf(modnms, csnm)) in
-        make_standard (Tok rng_cs) (Tok rng_last) (UTMathTextApplyCommand(utast_cmd, args))
+        ([], make_standard (Tok rng_cs) (Tok rng_last) (UTMathTextApplyCommand(utast_cmd, args)))
       }
   | long_ident=VAR_IN_TEXT
       {
         let (rng, modnms, varnm) = long_ident in
-        (rng, UTMathTextContent((rng, UTContentOf(modnms, varnm))))
+        ([], (rng, UTMathTextContent((rng, UTContentOf(modnms, varnm)))))
       }
 ;
 math_cmd_arg:
