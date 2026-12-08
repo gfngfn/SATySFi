@@ -4,7 +4,7 @@
  (flags
   (-w -3 -bin-annot -thread -safe-string))
  (libraries
-  str
+  0install-solver
   batteries
   camlimages.core
   camlimages.jpeg
@@ -12,12 +12,23 @@
   camlpdf
   core_kernel
   core_kernel.pairing_heap
+  core_unix
   dune-build-info
   menhirLib
+  ocamlgraph
+  omd
   otfed
+  satysfi-common
+  satysfi-util
+  semver2
+  str
   uutf
-  yojson-with-position
-  omd)
+  uunf
+  uunf.string
+  uuseg
+  uuseg.string
+  yaml
+  uri)
  (preprocess
   (pps ppx_deriving.show)))
 
