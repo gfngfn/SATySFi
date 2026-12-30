@@ -94,9 +94,9 @@ let gen_interps_1 () =
       let codeargs = params |> List.mapi (fun i _ -> "_code%d" @% i) in
       puts "  | %s(%s) ->" inst (String.concat ", " astargs);
       List.iter2 (fun codearg astarg ->
-        puts "      let %s = interpret_1_value env %s in" codearg astarg;
+        puts "      let %s = interpret_1 env %s in" codearg astarg;
       ) codeargs astargs;
-      puts "      return @@ Cd%s(%s)" inst (String.concat ", " codeargs);
+      puts "      Cd%s(%s)" inst (String.concat ", " codeargs);
       puts ""
 
   | _ ->
@@ -112,6 +112,7 @@ let gen_interps_0 () =
       inst;
       params;
       needs_reducef;
+      needs_runtime_config;
       code_interp;
       code;
       _
@@ -120,7 +121,7 @@ let gen_interps_0 () =
       puts "  | %s(%s) ->" inst (String.concat ", " astargs);
       List.combine params astargs |> List.iter (function
       | ({ Param.name; type_ = None }, astident) ->
-          puts "      let %s = interpret_0_value env %s in"
+          puts "      let %s = interpret_0 env %s in"
             name astident
 
       | _ ->
@@ -128,7 +129,7 @@ let gen_interps_0 () =
       );
       List.combine params astargs |> List.iter (function
       | ({ Param.name; type_ = Some t }, astident) ->
-          puts "      let %s = %s%s (interpret_0_value env %s) in"
+          puts "      let %s = %s%s (interpret_0 env %s) in"
             name Const.func_prefix t astident
 
       | _ ->
@@ -137,7 +138,10 @@ let gen_interps_0 () =
       if needs_reducef then begin
         puts "      let reducef = reduce_beta_list in"
       end;
-      puts "        return @@ begin";
+      if needs_runtime_config then begin
+        puts "      let runtime_config = get_runtime_config env in"
+      end;
+      puts "        begin";
       default code code_interp |> split_lines |> List.iter
         (puts "          %s");
       puts "        end";
@@ -160,6 +164,7 @@ let gen_vminstrs () =
       params;
       fields;
       needs_reducef;
+      needs_runtime_config;
       code;
       _
     } as def ->
@@ -219,6 +224,10 @@ let gen_vminstrs () =
       );
       if needs_reducef then begin
         puts "            let reducef = exec_application %s in"
+          Const.environment
+      end;
+      if needs_runtime_config then begin
+        puts "            let runtime_config = get_runtime_config %s in"
           Const.environment
       end;
       let print_code () =

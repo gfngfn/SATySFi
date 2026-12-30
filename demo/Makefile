@@ -1,16 +1,37 @@
+INTERMED_DIR = _build
+
 TARGETS = \
 	demo.pdf \
 
-SATYSFI ?= satysfi
+EXPECTED_LOCKS=$(TARGETS:.pdf=.saphe.lock.yaml.expected)
 
-.PHONY: all clean
+SAPHE ?= saphe
 
-.SUFFIXES: .saty .pdf
+.PHONY: all promote clean
 
-.saty.pdf:
-	$(SATYSFI) $< -o $@
+.SUFFIXES: .saty .pdf .saphe.lock.yaml .saphe.lock.yaml.expected
 
+# Keeps intermediate results:
+.PRECIOUS: %.saphe.lock.yaml
+
+# Generates a lock file from a document and checks that it is as expected:
+%.saphe.lock.yaml: %.saty %.saphe.yaml
+	$(SAPHE) solve $<
+	diff $(<:.saty=.saphe.lock.yaml) $(<:.saty=.saphe.lock.yaml.expected)
+
+# Typesets a document:
+%.pdf: %.saty %.saphe.lock.yaml
+	$(SAPHE) build $< -o $@
+
+# Promote a lock file to the corresponding expected lock file:
+%.saphe.lock.yaml.expected: %.saphe.lock.yaml
+	cp $*.saphe.lock.yaml $*.saphe.lock.yaml.expected
+
+# Entrypoint for typesetting documents:
 all:: $(TARGETS)
 
+# Entrypoint for promoting lock files:
+promote:: $(EXPECTED_LOCKS)
+
 clean:
-	rm -f *.pdf *.satysfi-aux
+	rm -f *.saphe.lock.yaml $(INTERMED_DIR)/*.satysfi-aux.yaml $(INTERMED_DIR)/*.satysfi-deps.yaml *.pdf

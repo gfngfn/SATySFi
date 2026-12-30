@@ -1,0 +1,22 @@
+saphe: ^0.1.0-alpha.1
+locks:
+- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.font-latin-modern.0.0.1
+  dependencies: []
+  test_only: false
+  registered:
+    registry_hash_value: 387c0af0ca81e2c07b9e6d48f0e938f7
+    package_name: font-latin-modern
+    version: 0.0.1
+- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.2
+  dependencies: []
+  test_only: false
+  registered:
+    registry_hash_value: 387c0af0ca81e2c07b9e6d48f0e938f7
+    package_name: stdlib
+    version: 0.0.2
+dependencies:
+- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.font-latin-modern.0.0.1
+  used_as: FontLatinModern
+- name: registered.387c0af0ca81e2c07b9e6d48f0e938f7.stdlib.0.0.2
+  used_as: Stdlib
+test_dependencies: []
