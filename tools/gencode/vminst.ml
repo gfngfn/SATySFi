@@ -589,14 +589,12 @@ make_inline_boxes HorzBox.([ HorzPure(PHGFixedTabular{
         ~fields:[
         ]
         ~params:[
-          param "relpathstr" ~type_:"string";
+          param "abspathstr" ~type_:"string";
           param "pageno" ~type_:"int";
         ]
         ~is_pdf_mode_primitive:true
-        ~needs_runtime_config:true
         ~code:{|
-(* TODO: fix the origin directory *)
-let abspath = validate_as_abs_path (Filename.concat runtime_config.job_directory relpathstr) in
+let abspath = validate_as_abs_path abspathstr in
 let imgkey = ImageInfo.add_pdf abspath pageno in
 make_image_key imgkey
 |}
@@ -606,13 +604,11 @@ make_image_key imgkey
         ~fields:[
         ]
         ~params:[
-          param "relpath" ~type_:"string";
+          param "abspathstr" ~type_:"string";
         ]
         ~is_pdf_mode_primitive:true
-        ~needs_runtime_config:true
         ~code:{|
-(* TODO: fix the origin directory *)
-let abspath = validate_as_abs_path (Filename.concat runtime_config.job_directory relpath) in
+let abspath = validate_as_abs_path abspathstr in
 let imgkey = ImageInfo.add_image abspath in
 make_image_key imgkey
 |}
@@ -3198,30 +3194,22 @@ Tuple([v1; v2; v3])
         ~fields:[
         ]
         ~params:[
-          param "relpath" ~type_:"string";
+          param "abspathstr" ~type_:"string";
         ]
         ~is_pdf_mode_primitive:true
         ~is_text_mode_primitive:true
-        ~needs_runtime_config:true
         ~code:{|
-let parts = Core.Filename.parts relpath in
-begin
-  if parts |> List.exists (String.equal "..") then
-    report_dynamic_error "cannot access files by using '..'"
-  else
-    ()
-end;
-let abspath =
-  Filename.concat runtime_config.job_directory relpath
+let abspath = validate_as_abs_path abspathstr in
+let lines =
+  AbsPathIo.open_in abspath (fun inc ->
+    let rec aux lineacc =
+      match input_line inc with
+      | exception End_of_file -> lineacc |> Alist.to_list
+      | line                  -> aux (Alist.extend lineacc line)
+    in
+    aux Alist.empty
+  )
 in
-let inc = open_in abspath in
-let rec aux lineacc =
-  match input_line inc with
-  | exception End_of_file -> lineacc |> Alist.to_list
-  | line                  -> aux (Alist.extend lineacc line)
-in
-let lines = aux Alist.empty in
-close_in inc;
 make_list make_string lines
 |}
     ; inst "PrimitiveClipGraphicsByPath"
